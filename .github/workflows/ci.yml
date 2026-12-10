@@ -37,12 +37,12 @@ jobs:
         run: npx vitest run
         working-directory: ./aegistube
 
-      - name: Install Playwright Browsers
-        run: npx playwright install chromium
+      - name: Install Playwright Browsers & Dependencies
+        run: npx playwright install --with-deps chromium
         working-directory: ./aegistube
 
-      - name: Run Playwright E2E Tests
-        run: npx playwright test
+      - name: Run Playwright E2E Tests with Xvfb
+        run: xvfb-run --auto-servernum npx playwright test
         working-directory: ./aegistube
 
       - name: Archive Production Artifacts
