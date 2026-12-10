@@ -1,0 +1,82 @@
+import { DEFAULT_SETTINGS, DEFAULT_STATS, STORAGE_KEYS } from './constants';
+import { ExtensionSettings, TelemetryStats } from './types';
+
+function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSettings {
+  if (!raw) return structuredClone(DEFAULT_SETTINGS);
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    enabledCategories: {
+      ...DEFAULT_SETTINGS.enabledCategories,
+      ...(raw.enabledCategories ?? {})
+    },
+    distraction: {
+      ...DEFAULT_SETTINGS.distraction,
+      ...(raw.distraction ?? {})
+    },
+    audio: {
+      ...DEFAULT_SETTINGS.audio,
+      ...(raw.audio ?? {})
+    },
+    network: {
+      ...DEFAULT_SETTINGS.network,
+      ...(raw.network ?? {})
+    }
+  };
+}
+
+function mergeStats(raw: Partial<TelemetryStats> | undefined): TelemetryStats {
+  if (!raw) return structuredClone(DEFAULT_STATS);
+  return {
+    ...DEFAULT_STATS,
+    ...raw,
+    categoryCounts: {
+      ...DEFAULT_STATS.categoryCounts,
+      ...(raw.categoryCounts ?? {})
+    },
+    dailyHistory: Array.isArray(raw.dailyHistory) ? raw.dailyHistory : []
+  };
+}
+
+export async function getSettings(): Promise<ExtensionSettings> {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+  return mergeSettings(result[STORAGE_KEYS.SETTINGS] as Partial<ExtensionSettings> | undefined);
+}
+
+export async function saveSettings(settings: ExtensionSettings): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
+}
+
+export async function getStats(): Promise<TelemetryStats> {
+  const result = await chrome.storage.local.get(STORAGE_KEYS.STATS);
+  return mergeStats(result[STORAGE_KEYS.STATS] as Partial<TelemetryStats> | undefined);
+}
+
+export async function saveStats(stats: TelemetryStats): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.STATS]: stats });
+}
+
+export function subscribeStorage(
+  onSettingsChange?: (settings: ExtensionSettings) => void,
+  onStatsChange?: (stats: TelemetryStats) => void
+): () => void {
+  const listener = (
+    changes: Record<string, chrome.storage.StorageChange>,
+    areaName: string
+  ) => {
+    if (areaName !== 'local') return;
+    if (changes[STORAGE_KEYS.SETTINGS] && onSettingsChange) {
+      onSettingsChange(
+        mergeSettings(changes[STORAGE_KEYS.SETTINGS].newValue as Partial<ExtensionSettings>)
+      );
+    }
+    if (changes[STORAGE_KEYS.STATS] && onStatsChange) {
+      onStatsChange(
+        mergeStats(changes[STORAGE_KEYS.STATS].newValue as Partial<TelemetryStats>)
+      );
+    }
+  };
+
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
+}

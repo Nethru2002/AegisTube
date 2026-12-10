@@ -1,0 +1,43 @@
+ytd-ad-slot-renderer,
+ytd-banner-promo-renderer,
+ytd-statement-banner-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytd-display-ad-renderer,
+ytd-promoted-sparkles-web-renderer,
+ytd-promoted-video-renderer,
+ytd-companion-slot-renderer,
+ytd-action-companion-ad-renderer,
+ytd-player-legacy-desktop-watch-ads-renderer,
+#masthead-ad,
+#player-ads,
+.ytp-ad-module,
+.ytp-ad-overlay-container,
+.ytp-ad-image-overlay,
+.ytd-merch-shelf-renderer {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html[data-aegis-hide-shorts="true"] ytd-reel-shelf-renderer,
+html[data-aegis-hide-shorts="true"] ytd-rich-shelf-renderer[is-shorts],
+html[data-aegis-hide-shorts="true"] ytd-guide-entry-renderer a[title="Shorts"],
+html[data-aegis-hide-shorts="true"] ytd-mini-guide-entry-renderer[aria-label="Shorts"] {
+  display: none !important;
+}
+
+html[data-aegis-hide-comments="true"] ytd-comments#comments {
+  display: none !important;
+}
+
+html[data-aegis-hide-recommendations="true"] #secondary #related,
+html[data-aegis-hide-recommendations="true"] ytd-watch-next-secondary-results-renderer {
+  display: none !important;
+}
+
+html[data-aegis-zen-home="true"] ytd-browse[page-subtype="home"] ytd-rich-grid-renderer {
+  display: none !important;
+}
