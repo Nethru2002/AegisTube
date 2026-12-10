@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const pathToExtension = resolve(__dirname, 'dist');
 
 export default defineConfig({
   testDir: './tests/e2e',
