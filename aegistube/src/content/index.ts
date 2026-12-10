@@ -2,10 +2,13 @@ import { getSettings, subscribeStorage } from '@/shared/storage';
 import { extractVideoId } from '@/shared/youtube';
 import { AdGuardEngine } from './ad-guard-engine';
 import { AudioEnhancer } from './audio-enhancer';
+import { initializeMainWorldBridge } from './main-world-bridge';
 import { ShadowHud } from './shadow-hud';
 import { SponsorSkipEngine } from './sponsor-skip-engine';
 
 async function bootstrap(): Promise<void> {
+  initializeMainWorldBridge();
+
   const initialSettings = await getSettings();
   const hud = new ShadowHud();
   const adGuard = new AdGuardEngine(initialSettings, hud);
