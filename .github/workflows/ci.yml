@@ -1,4 +1,4 @@
-name: AegisTube CI Enterprise Pipeline
+name: AegisTube CI Pipeline
 
 on:
   push:
@@ -18,27 +18,35 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
+          cache-dependency-path: aegistube/package-lock.json
 
       - name: Install Dependencies
         run: npm ci
+        working-directory: ./aegistube
 
       - name: Type Check
         run: npm run typecheck
+        working-directory: ./aegistube
 
-      - name: Build Extension (Content & Main)
+      - name: Build Extension
         run: npm run build
+        working-directory: ./aegistube
 
-      - name: Run Unit Test Suite
+      - name: Run Unit Tests
         run: npx vitest run
+        working-directory: ./aegistube
 
       - name: Install Playwright Browsers
         run: npx playwright install chromium
+        working-directory: ./aegistube
 
       - name: Run Playwright E2E Tests
         run: npx playwright test
+        working-directory: ./aegistube
 
       - name: Archive Production Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: aegistube-v3-bundle
-          path: dist/
+          path: aegistube/dist/
