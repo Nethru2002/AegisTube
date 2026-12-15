@@ -63,6 +63,10 @@ async function updateTabBadge(tabId: number): Promise<void> {
   await chrome.action.setBadgeText({ text: total > 0 ? String(total) : '', tabId });
 }
 
+if (typeof chrome.declarativeNetRequest === 'undefined') {
+  void syncRulesFromStorage();
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void syncRulesFromStorage();
   void ensureSponsorUserId();

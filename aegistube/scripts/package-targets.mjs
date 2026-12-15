@@ -30,8 +30,7 @@ async function buildTargets() {
 
   const firefoxMv3 = structuredClone(baseManifest);
   firefoxMv3.background = {
-    scripts: ['background.js'],
-    type: 'module'
+    scripts: ['background.js']
   };
   firefoxMv3.browser_specific_settings = {
     gecko: {
@@ -86,10 +85,12 @@ async function buildTargets() {
 
   const safariManifest = structuredClone(baseManifest);
   if (Array.isArray(safariManifest.content_scripts)) {
-    safariManifest.content_scripts = safariManifest.content_scripts.map((cs) => {
-      const { world: _omitWorld, ...rest } = cs;
-      return rest;
-    });
+    safariManifest.content_scripts = safariManifest.content_scripts
+      .filter((cs) => !Array.isArray(cs.js) || !cs.js.includes('main-world.js'))
+      .map((cs) => {
+        const { world: _omitWorld, ...rest } = cs;
+        return rest;
+      });
   }
 
   await Promise.all([

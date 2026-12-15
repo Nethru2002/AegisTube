@@ -42,7 +42,9 @@ export class ShadowHud {
   }
 
   public mount(): void {
-    if (this.host && document.body.contains(this.host)) return;
+    if (this.host && this.host.isConnected) return;
+    const mountTarget = document.body || document.documentElement;
+    if (!mountTarget) return;
 
     this.host = document.createElement('aegistube-hud-root');
     this.host.style.position = 'fixed';
@@ -223,7 +225,7 @@ export class ShadowHud {
     toastSlot.id = 'toast-slot';
 
     this.shadow.append(style, composerSlot, toastSlot);
-    document.body.appendChild(this.host);
+    mountTarget.appendChild(this.host);
   }
 
   public ensurePlayerButton(): void {

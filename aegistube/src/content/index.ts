@@ -147,7 +147,7 @@ async function bootstrap(): Promise<void> {
     channelDetector.scanDom();
   });
 
-  urlWatcher.observe(document.body, { childList: true, subtree: true });
+  urlWatcher.observe(document.documentElement, { childList: true, subtree: true });
 
   subscribeStorage((updatedSettings) => {
     latestSettings = updatedSettings;

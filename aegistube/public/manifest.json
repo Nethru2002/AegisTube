@@ -16,9 +16,11 @@
     "*://*.youtube-nocookie.com/*",
     "*://sponsor.ajay.app/*"
   ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
   "background": {
-    "service_worker": "background.js",
-    "type": "module"
+    "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",

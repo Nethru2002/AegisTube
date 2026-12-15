@@ -134,6 +134,10 @@ export class NetworkInterceptor {
   }
 
   private installMediaSourceInspector(): void {
+    window.addEventListener('yt-navigate-finish', () => {
+      this.seenCueIds.clear();
+    });
+
     if (typeof SourceBuffer === 'undefined' || !SourceBuffer.prototype.appendBuffer) {
       return;
     }
@@ -149,6 +153,9 @@ export class NetworkInterceptor {
         try {
           const cues = parseIsoBmffEmsgCues(data);
           for (const cue of cues) {
+            if (self.seenCueIds.size > 500) {
+              self.seenCueIds.clear();
+            }
             if (!self.seenCueIds.has(cue.id)) {
               self.seenCueIds.add(cue.id);
               self.emitTelemetry(1);
@@ -234,6 +241,8 @@ export class NetworkInterceptor {
       ) {
         if ('value' in attributes) {
           attributes.value = false;
+        } else if ('get' in attributes) {
+          attributes.get = () => false;
         }
       }
       return origDefineProperty.call(Object, obj, prop, attributes) as T;
