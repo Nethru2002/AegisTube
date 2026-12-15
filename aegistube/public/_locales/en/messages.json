@@ -1,20 +1,82 @@
 {
-  "extName": {
-    "message": "AegisTube"
-  },
+  "extName": { "message": "AegisTube" },
   "extDescription": {
     "message": "High-precision YouTube ad guard, SponsorBlock k-anonymity skipper, and Web Audio DSP normalizer."
   },
-  "extActionTitle": {
-    "message": "AegisTube Control Center"
+  "extActionTitle": { "message": "AegisTube Control Center" },
+  "popupBrand": { "message": "AEGISTUBE" },
+  "popupInitializing": { "message": "Initializing AegisTube Engine..." },
+  "statusProtected": { "message": "Protection Active" },
+  "statusPaused": { "message": "Protection Paused" },
+  "statusWhitelisted": { "message": "Channel Whitelisted" },
+  "btnOpenStudioTitle": { "message": "Open Control Studio" },
+  "btnMasterSwitchTitle": { "message": "Master Switch" },
+  "statAdsBlocked": { "message": "Ads Blocked" },
+  "statSkipped": { "message": "Skipped" },
+  "statSaved": { "message": "Saved" },
+  "btnWhitelisted": { "message": "Whitelisted" },
+  "btnWhitelist": { "message": "Whitelist" },
+  "labelVideoPrefix": { "message": "Video: $ID$", "placeholders": { "id": { "content": "$1" } } },
+  "labelSegmentsIndexed": { "message": "$COUNT$ segments indexed", "placeholders": { "count": { "content": "$1" } } },
+  "toggleAdGuardLabel": { "message": "Ad Guard & Auto-Skip" },
+  "toggleAdGuardDesc": { "message": "Neutralize DOM banners & video ad streams" },
+  "toggleSponsorBlockLabel": { "message": "SponsorBlock Engine" },
+  "toggleSponsorBlockDesc": { "message": "Skip in-video sponsors via SHA-256 lookup" },
+  "toggleAudioLabel": { "message": "Audio Loudness & 5-Band EQ" },
+  "toggleAudioDesc": { "message": "Web Audio dynamics compressor & EQ filters" },
+  "toggleShortsLabel": { "message": "Hide YouTube Shorts" },
+  "toggleShortsDesc": { "message": "Remove Shorts shelves & sidebar triggers" },
+  "labelQuality": { "message": "Quality" },
+  "labelCodec": { "message": "Codec" },
+  "labelSpeed": { "message": "Speed" },
+  "optionAuto": { "message": "Auto" },
+  "optionMax": { "message": "Max" },
+  "footerBgPlayOn": { "message": "BG Play: On" },
+  "footerBgPlayOff": { "message": "BG Play: Off" },
+  "footerFullStudio": { "message": "Full Studio" },
+  "hudAdNeutralized": { "message": "Ad stream neutralized" },
+  "hudSkippedToast": {
+    "message": "Skipped $LABEL$ ($SECONDS$s)",
+    "placeholders": {
+      "label": { "content": "$1" },
+      "seconds": { "content": "$2" }
+    }
   },
-  "statusProtected": {
-    "message": "Protection Active"
+  "hudUndo": { "message": "Undo" },
+  "hudComposerTitle": { "message": "SPONSORBLOCK STUDIO" },
+  "hudStartTime": { "message": "Segment Start Time" },
+  "hudEndTime": { "message": "Segment End Time" },
+  "hudNow": { "message": "Now" },
+  "hudCategoryAction": { "message": "Category & Action" },
+  "hudSubmitSegment": { "message": "Submit Segment to SponsorBlock" },
+  "hudOpenVideoFirst": { "message": "Open a video first" },
+  "hudSubmitting": { "message": "Submitting segment..." },
+  "hudSubmitted": { "message": "Segment submitted and indexed." },
+  "hudIndexedCount": {
+    "message": "Indexed Segments ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "statusPaused": {
-    "message": "Protection Paused"
-  },
-  "statusWhitelisted": {
-    "message": "Channel Whitelisted"
-  }
+  "hudPlayerBtnTitle": { "message": "AegisTube: Mark or Vote Sponsor Segments" },
+  "studioTitle": { "message": "AegisTube Control Studio" },
+  "studioSubtitle": { "message": "Manifest V3 Filtering, k-Anonymity Sponsor Skipping & Audio Normalization" },
+  "studioLoading": { "message": "Loading Control Studio..." },
+  "btnExportConfig": { "message": "Export Config" },
+  "btnImportConfig": { "message": "Import Config" },
+  "tabTelemetry": { "message": "Telemetry" },
+  "tabSponsorBlock": { "message": "SponsorBlock" },
+  "tabChannels": { "message": "Channels" },
+  "tabMedia": { "message": "Media Engine" },
+  "tabNetwork": { "message": "Network Rules" },
+  "tabSync": { "message": "Cloud Sync" },
+  "tabFocus": { "message": "Zen Layout" },
+  "tabAudio": { "message": "Audio DSP" },
+  "statTotalAds": { "message": "Total Ads Neutralized" },
+  "statTotalSponsors": { "message": "Total Sponsors Skipped" },
+  "statCumulativeSaved": { "message": "Cumulative Time Saved" },
+  "chartTitle": { "message": "30-Day Activity Distribution" },
+  "chartEmpty": { "message": "No activity recorded yet. Watch videos on YouTube to populate analytics." },
+  "btnFlushCache": { "message": "Flush Segment Cache" },
+  "btnResetTelemetry": { "message": "Reset Telemetry" },
+  "btnInsertSampleRules": { "message": "Insert Sample Rules" },
+  "btnCompileApply": { "message": "Compile & Apply Ruleset" }
 }

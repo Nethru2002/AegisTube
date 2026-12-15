@@ -6,6 +6,10 @@ dist/
 build/
 out/
 build-artifacts/
+target/
+sync-server/dist/
+sync-server/data/
+data/
 test-results/
 playwright-report/
 

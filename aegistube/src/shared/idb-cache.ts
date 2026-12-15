@@ -1,14 +1,21 @@
 import { SponsorSegment } from './types';
 
 const DB_NAME = 'AegisTubeDatabase';
-const STORE_NAME = 'sponsor_segments';
-const DB_VERSION = 2;
+const SEGMENT_STORE = 'sponsor_segments';
+const SUBSCRIPTION_STORE = 'filter_subscriptions';
+const DB_VERSION = 3;
 
 interface SegmentCacheRecord {
   cacheKey: string;
   segments: SponsorSegment[];
   expiresAt: number;
   lastAccessedAt: number;
+}
+
+interface SubscriptionCacheRecord {
+  id: string;
+  rawText: string;
+  updatedAt: number;
 }
 
 export class IndexedDBCache {
@@ -31,18 +38,22 @@ export class IndexedDBCache {
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'cacheKey' });
+        if (!db.objectStoreNames.contains(SEGMENT_STORE)) {
+          const store = db.createObjectStore(SEGMENT_STORE, { keyPath: 'cacheKey' });
           store.createIndex('expiresAt', 'expiresAt', { unique: false });
           store.createIndex('lastAccessedAt', 'lastAccessedAt', { unique: false });
         } else if (request.transaction) {
-          const store = request.transaction.objectStore(STORE_NAME);
+          const store = request.transaction.objectStore(SEGMENT_STORE);
           if (!store.indexNames.contains('expiresAt')) {
             store.createIndex('expiresAt', 'expiresAt', { unique: false });
           }
           if (!store.indexNames.contains('lastAccessedAt')) {
             store.createIndex('lastAccessedAt', 'lastAccessedAt', { unique: false });
           }
+        }
+
+        if (!db.objectStoreNames.contains(SUBSCRIPTION_STORE)) {
+          db.createObjectStore(SUBSCRIPTION_STORE, { keyPath: 'id' });
         }
       };
 
@@ -69,8 +80,8 @@ export class IndexedDBCache {
     try {
       const db = await this.openDB();
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
+        const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+        const store = tx.objectStore(SEGMENT_STORE);
         const req = store.get(cacheKey);
 
         req.onsuccess = () => {
@@ -102,8 +113,8 @@ export class IndexedDBCache {
       const db = await this.openDB();
       const now = Date.now();
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
+        const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+        const store = tx.objectStore(SEGMENT_STORE);
         const record: SegmentCacheRecord = {
           cacheKey,
           segments,
@@ -125,8 +136,8 @@ export class IndexedDBCache {
     try {
       const db = await this.openDB();
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
+        const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+        const store = tx.objectStore(SEGMENT_STORE);
         const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
         const cursorReq = store.openCursor(range);
 
@@ -152,8 +163,8 @@ export class IndexedDBCache {
       const db = await this.openDB();
       const now = Date.now();
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
+        const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+        const store = tx.objectStore(SEGMENT_STORE);
         const index = store.index('expiresAt');
         const range = IDBKeyRange.upperBound(now);
         let removed = 0;
@@ -182,8 +193,8 @@ export class IndexedDBCache {
     try {
       const db = await this.openDB();
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
+        const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+        const store = tx.objectStore(SEGMENT_STORE);
         const req = store.clear();
         req.onsuccess = () => resolve();
         req.onerror = () => reject(req.error);
@@ -192,10 +203,77 @@ export class IndexedDBCache {
     }
   }
 
+  public async getSubscription(id: string): Promise<string | null> {
+    if (!this.isSupported()) return null;
+
+    try {
+      const db = await this.openDB();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(SUBSCRIPTION_STORE, 'readonly');
+        const req = tx.objectStore(SUBSCRIPTION_STORE).get(id);
+        req.onsuccess = () => {
+          const record = req.result as SubscriptionCacheRecord | undefined;
+          resolve(record?.rawText ?? null);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  public async setSubscription(id: string, rawText: string): Promise<void> {
+    if (!this.isSupported()) return;
+
+    try {
+      const db = await this.openDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(SUBSCRIPTION_STORE, 'readwrite');
+        const record: SubscriptionCacheRecord = {
+          id,
+          rawText,
+          updatedAt: Date.now()
+        };
+        const req = tx.objectStore(SUBSCRIPTION_STORE).put(record);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+    }
+  }
+
+  public async pruneSubscriptions(validIds: string[]): Promise<void> {
+    if (!this.isSupported()) return;
+    const validSet = new Set(validIds);
+
+    try {
+      const db = await this.openDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(SUBSCRIPTION_STORE, 'readwrite');
+        const store = tx.objectStore(SUBSCRIPTION_STORE);
+        const cursorReq = store.openCursor();
+
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (cursor) {
+            if (!validSet.has(String(cursor.key))) {
+              cursor.delete();
+            }
+            cursor.continue();
+          } else {
+            resolve();
+          }
+        };
+        cursorReq.onerror = () => reject(cursorReq.error);
+      });
+    } catch {
+    }
+  }
+
   private async enforceCapacity(db: IDBDatabase): Promise<void> {
     const count = await new Promise<number>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).count();
+      const tx = db.transaction(SEGMENT_STORE, 'readonly');
+      const req = tx.objectStore(SEGMENT_STORE).count();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
@@ -204,8 +282,8 @@ export class IndexedDBCache {
 
     const toDelete = count - this.maxRecords;
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const index = tx.objectStore(STORE_NAME).index('lastAccessedAt');
+      const tx = db.transaction(SEGMENT_STORE, 'readwrite');
+      const index = tx.objectStore(SEGMENT_STORE).index('lastAccessedAt');
       let deleted = 0;
       const cursorReq = index.openCursor();
 

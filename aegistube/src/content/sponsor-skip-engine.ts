@@ -1,4 +1,5 @@
 import { CATEGORY_META } from '@/shared/constants';
+import { t } from '@/shared/i18n';
 import {
   ExtensionSettings,
   RuntimeResponse,
@@ -242,8 +243,10 @@ export class SponsorSkipEngine {
 
         if (this.settings.showToastNotifications) {
           const meta = CATEGORY_META[seg.category];
+          const label = meta?.label ?? seg.category;
+          const secondsStr = String(Math.round(savedSeconds));
           this.hud.showToast(
-            `Skipped ${meta?.label ?? seg.category} (${Math.round(savedSeconds)}s)`,
+            t('hudSkippedToast', 'Skipped $1 ($2s)', [label, secondsStr]),
             meta?.color ?? '#22c55e',
             {
               onUndo: () => {

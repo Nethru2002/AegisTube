@@ -48,6 +48,7 @@ async function buildTargets() {
     default_locale: baseManifest.default_locale,
     permissions: [
       'storage',
+      'unlimitedStorage',
       'alarms',
       'tabs',
       'webRequest',

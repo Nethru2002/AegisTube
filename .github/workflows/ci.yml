@@ -7,7 +7,7 @@ on:
     branches: [main, master]
 
 jobs:
-  build-and-test:
+  build-and-test-extension:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,7 +29,7 @@ jobs:
         run: npm run typecheck
         working-directory: ./aegistube
 
-      - name: Build Chrome & Firefox Targets
+      - name: Build All 4 Browser Targets
         run: npm run build:targets
         working-directory: ./aegistube
 
@@ -56,3 +56,53 @@ jobs:
         with:
           name: aegistube-firefox-mv3
           path: aegistube/build-artifacts/firefox-mv3/
+
+      - name: Archive Firefox MV2 Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegistube-firefox-mv2
+          path: aegistube/build-artifacts/firefox-mv2/
+
+      - name: Archive Safari Web Extension Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegistube-safari-web-extension
+          path: aegistube/build-artifacts/safari-web-extension/
+
+  verify-sync-server-node:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Sync Server Dependencies
+        run: npm install
+        working-directory: ./aegistube/sync-server
+
+      - name: Type Check Sync Server
+        run: npm run typecheck
+        working-directory: ./aegistube/sync-server
+
+      - name: Build Sync Server
+        run: npm run build
+        working-directory: ./aegistube/sync-server
+
+  verify-sync-server-rust:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check Rust Sync Server
+        run: cargo check
+        working-directory: ./aegistube

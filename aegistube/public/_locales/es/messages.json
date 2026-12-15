@@ -1,20 +1,82 @@
 {
-  "extName": {
-    "message": "AegisTube"
-  },
+  "extName": { "message": "AegisTube" },
   "extDescription": {
     "message": "Bloqueador avanzado de anuncios en YouTube, salto de patrocinadores SponsorBlock y normalizador de audio."
   },
-  "extActionTitle": {
-    "message": "Centro de Control AegisTube"
+  "extActionTitle": { "message": "Centro de Control AegisTube" },
+  "popupBrand": { "message": "AEGISTUBE" },
+  "popupInitializing": { "message": "Inicializando motor AegisTube..." },
+  "statusProtected": { "message": "Protección Activa" },
+  "statusPaused": { "message": "Protección Pausada" },
+  "statusWhitelisted": { "message": "Canal en Lista Blanca" },
+  "btnOpenStudioTitle": { "message": "Abrir Estudio de Control" },
+  "btnMasterSwitchTitle": { "message": "Interruptor Principal" },
+  "statAdsBlocked": { "message": "Anuncios" },
+  "statSkipped": { "message": "Saltados" },
+  "statSaved": { "message": "Ahorrado" },
+  "btnWhitelisted": { "message": "Permitido" },
+  "btnWhitelist": { "message": "Permitir" },
+  "labelVideoPrefix": { "message": "Video: $ID$", "placeholders": { "id": { "content": "$1" } } },
+  "labelSegmentsIndexed": { "message": "$COUNT$ segmentos", "placeholders": { "count": { "content": "$1" } } },
+  "toggleAdGuardLabel": { "message": "Guardia y Auto-Salto" },
+  "toggleAdGuardDesc": { "message": "Neutralizar banners y flujos de anuncios" },
+  "toggleSponsorBlockLabel": { "message": "Motor SponsorBlock" },
+  "toggleSponsorBlockDesc": { "message": "Saltar patrocinios con privacidad SHA-256" },
+  "toggleAudioLabel": { "message": "Normalizador y EQ 5 Bandas" },
+  "toggleAudioDesc": { "message": "Compresor dinámico y ecualizador Web Audio" },
+  "toggleShortsLabel": { "message": "Ocultar YouTube Shorts" },
+  "toggleShortsDesc": { "message": "Eliminar estantes y accesos de Shorts" },
+  "labelQuality": { "message": "Calidad" },
+  "labelCodec": { "message": "Códec" },
+  "labelSpeed": { "message": "Velocidad" },
+  "optionAuto": { "message": "Auto" },
+  "optionMax": { "message": "Máx" },
+  "footerBgPlayOn": { "message": "2do Plano: Sí" },
+  "footerBgPlayOff": { "message": "2do Plano: No" },
+  "footerFullStudio": { "message": "Estudio Completo" },
+  "hudAdNeutralized": { "message": "Anuncio neutralizado" },
+  "hudSkippedToast": {
+    "message": "Saltado: $LABEL$ ($SECONDS$s)",
+    "placeholders": {
+      "label": { "content": "$1" },
+      "seconds": { "content": "$2" }
+    }
   },
-  "statusProtected": {
-    "message": "Protección Activa"
+  "hudUndo": { "message": "Deshacer" },
+  "hudComposerTitle": { "message": "ESTUDIO SPONSORBLOCK" },
+  "hudStartTime": { "message": "Inicio del Segmento" },
+  "hudEndTime": { "message": "Fin del Segmento" },
+  "hudNow": { "message": "Ahora" },
+  "hudCategoryAction": { "message": "Categoría y Acción" },
+  "hudSubmitSegment": { "message": "Enviar Segmento a SponsorBlock" },
+  "hudOpenVideoFirst": { "message": "Abre un video primero" },
+  "hudSubmitting": { "message": "Enviando segmento..." },
+  "hudSubmitted": { "message": "Segmento enviado e indexado." },
+  "hudIndexedCount": {
+    "message": "Segmentos Indexados ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "statusPaused": {
-    "message": "Protección Pausada"
-  },
-  "statusWhitelisted": {
-    "message": "Canal en Lista Blanca"
-  }
+  "hudPlayerBtnTitle": { "message": "AegisTube: Marcar o Votar Segmentos" },
+  "studioTitle": { "message": "Estudio de Control AegisTube" },
+  "studioSubtitle": { "message": "Filtrado Manifest V3, SponsorBlock Privado y Normalización de Audio" },
+  "studioLoading": { "message": "Cargando Estudio de Control..." },
+  "btnExportConfig": { "message": "Exportar Config" },
+  "btnImportConfig": { "message": "Importar Config" },
+  "tabTelemetry": { "message": "Telemetría" },
+  "tabSponsorBlock": { "message": "SponsorBlock" },
+  "tabChannels": { "message": "Canales" },
+  "tabMedia": { "message": "Motor Multimedia" },
+  "tabNetwork": { "message": "Reglas de Red" },
+  "tabSync": { "message": "Sincronización" },
+  "tabFocus": { "message": "Modo Zen" },
+  "tabAudio": { "message": "Audio DSP" },
+  "statTotalAds": { "message": "Anuncios Neutralizados" },
+  "statTotalSponsors": { "message": "Patrocinios Saltados" },
+  "statCumulativeSaved": { "message": "Tiempo Total Ahorrado" },
+  "chartTitle": { "message": "Distribución de Actividad (30 Días)" },
+  "chartEmpty": { "message": "Sin actividad registrada. Mira videos en YouTube para generar analíticas." },
+  "btnFlushCache": { "message": "Vaciar Caché" },
+  "btnResetTelemetry": { "message": "Reiniciar Telemetría" },
+  "btnInsertSampleRules": { "message": "Insertar Reglas de Ejemplo" },
+  "btnCompileApply": { "message": "Compilar y Aplicar Reglas" }
 }

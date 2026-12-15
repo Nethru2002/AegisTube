@@ -11,6 +11,7 @@ import {
   Sliders,
   Volume2
 } from 'lucide-react';
+import { t } from '@/shared/i18n';
 import { CodecPreference, QualityPreference } from '@/shared/types';
 import { formatDuration } from '@/shared/youtube';
 import { StatCard } from '@/ui/components/StatCard';
@@ -39,7 +40,7 @@ export function PopupApp() {
   if (!initialized) {
     return (
       <div className="flex h-130 w-95 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        Initializing AegisTube Engine...
+        {t('popupInitializing', 'Initializing AegisTube Engine...')}
       </div>
     );
   }
@@ -69,13 +70,15 @@ export function PopupApp() {
             )}
           </div>
           <div>
-            <h1 className="text-sm font-bold tracking-wide text-slate-50">AEGISTUBE</h1>
+            <h1 className="text-sm font-bold tracking-wide text-slate-50">
+              {t('popupBrand', 'AEGISTUBE')}
+            </h1>
             <p className="text-[11px] text-slate-400">
               {!settings.enabled
-                ? 'Protection Paused'
+                ? t('statusPaused', 'Protection Paused')
                 : isChannelWhitelisted
-                  ? 'Channel Whitelisted'
-                  : 'Protection Active'}
+                  ? t('statusWhitelisted', 'Channel Whitelisted')
+                  : t('statusProtected', 'Protection Active')}
             </p>
           </div>
         </div>
@@ -85,7 +88,7 @@ export function PopupApp() {
             type="button"
             onClick={() => chrome.runtime.openOptionsPage()}
             className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 transition hover:border-slate-700 hover:text-white"
-            title="Open Control Studio"
+            title={t('btnOpenStudioTitle', 'Open Control Studio')}
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -102,7 +105,7 @@ export function PopupApp() {
                 ? 'border-sky-500/40 bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'
                 : 'border-slate-700 bg-slate-800 text-slate-400 hover:text-white'
             }`}
-            title="Master Switch"
+            title={t('btnMasterSwitchTitle', 'Master Switch')}
           >
             <Power className="h-4 w-4" />
           </button>
@@ -111,18 +114,18 @@ export function PopupApp() {
 
       <div className="grid grid-cols-3 gap-2">
         <StatCard
-          title="Ads Blocked"
+          title={t('statAdsBlocked', 'Ads Blocked')}
           value={stats.totalAdsBlocked}
           icon={<ShieldCheck className="h-4 w-4" />}
         />
         <StatCard
-          title="Skipped"
+          title={t('statSkipped', 'Skipped')}
           value={stats.totalSponsorsSkipped}
           icon={<FastForward className="h-4 w-4" />}
           accentClass="text-emerald-400"
         />
         <StatCard
-          title="Saved"
+          title={t('statSaved', 'Saved')}
           value={formatDuration(stats.totalSecondsSaved)}
           icon={<Clock className="h-4 w-4" />}
           accentClass="text-violet-400"
@@ -145,24 +148,30 @@ export function PopupApp() {
             }`}
           >
             <Heart className={`h-3.5 w-3.5 ${isChannelWhitelisted ? 'fill-amber-400' : ''}`} />
-            {isChannelWhitelisted ? 'Whitelisted' : 'Whitelist'}
+            {isChannelWhitelisted
+              ? t('btnWhitelisted', 'Whitelisted')
+              : t('btnWhitelist', 'Whitelist')}
           </button>
         </div>
       )}
 
       {tabSession?.videoId && (
         <div className="flex items-center justify-between rounded-xl border border-sky-500/25 bg-sky-950/20 px-3 py-2 text-xs">
-          <div className="truncate font-mono text-sky-300">Video: {tabSession.videoId}</div>
+          <div className="truncate font-mono text-sky-300">
+            {t('labelVideoPrefix', 'Video: $1', [tabSession.videoId])}
+          </div>
           <div className="shrink-0 text-slate-300">
-            {tabSession.activeSegments.length} segments indexed
+            {t('labelSegmentsIndexed', '$1 segments indexed', [
+              String(tabSession.activeSegments.length)
+            ])}
           </div>
         </div>
       )}
 
       <div className="flex flex-col gap-2">
         <ToggleSwitch
-          label="Ad Guard & Auto-Skip"
-          description="Neutralize DOM banners & video ad streams"
+          label={t('toggleAdGuardLabel', 'Ad Guard & Auto-Skip')}
+          description={t('toggleAdGuardDesc', 'Neutralize DOM banners & video ad streams')}
           checked={settings.adGuardEnabled}
           disabled={!settings.enabled}
           onChange={(val) =>
@@ -174,8 +183,8 @@ export function PopupApp() {
         />
 
         <ToggleSwitch
-          label="SponsorBlock Engine"
-          description="Skip in-video sponsors via SHA-256 lookup"
+          label={t('toggleSponsorBlockLabel', 'SponsorBlock Engine')}
+          description={t('toggleSponsorBlockDesc', 'Skip in-video sponsors via SHA-256 lookup')}
           checked={settings.sponsorBlockEnabled}
           disabled={!settings.enabled}
           onChange={(val) =>
@@ -187,8 +196,8 @@ export function PopupApp() {
         />
 
         <ToggleSwitch
-          label="Audio Loudness & 5-Band EQ"
-          description="Web Audio dynamics compressor & EQ filters"
+          label={t('toggleAudioLabel', 'Audio Loudness & 5-Band EQ')}
+          description={t('toggleAudioDesc', 'Web Audio dynamics compressor & EQ filters')}
           checked={settings.audio.normalizerEnabled || settings.audio.eqEnabled}
           disabled={!settings.enabled}
           onChange={(val) =>
@@ -201,8 +210,8 @@ export function PopupApp() {
         />
 
         <ToggleSwitch
-          label="Hide YouTube Shorts"
-          description="Remove Shorts shelves & sidebar triggers"
+          label={t('toggleShortsLabel', 'Hide YouTube Shorts')}
+          description={t('toggleShortsDesc', 'Remove Shorts shelves & sidebar triggers')}
           checked={settings.distraction.hideShorts}
           disabled={!settings.enabled}
           onChange={(val) =>
@@ -218,7 +227,7 @@ export function PopupApp() {
         <label className="flex flex-col gap-1">
           <span className="flex items-center gap-1 text-[10px] font-medium text-slate-400">
             <Film className="h-3 w-3 text-sky-400" />
-            Quality
+            {t('labelQuality', 'Quality')}
           </span>
           <select
             disabled={!settings.enabled}
@@ -231,8 +240,8 @@ export function PopupApp() {
             }
             className="rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
           >
-            <option value="auto">Auto</option>
-            <option value="highres">Max</option>
+            <option value="auto">{t('optionAuto', 'Auto')}</option>
+            <option value="highres">{t('optionMax', 'Max')}</option>
             <option value="hd2160">4K</option>
             <option value="hd1440">1440p</option>
             <option value="hd1080">1080p</option>
@@ -241,7 +250,9 @@ export function PopupApp() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[10px] font-medium text-slate-400">Codec</span>
+          <span className="text-[10px] font-medium text-slate-400">
+            {t('labelCodec', 'Codec')}
+          </span>
           <select
             disabled={!settings.enabled}
             value={settings.codecPreference}
@@ -253,7 +264,7 @@ export function PopupApp() {
             }
             className="rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-100 focus:border-sky-500 focus:outline-none"
           >
-            <option value="auto">Auto</option>
+            <option value="auto">{t('optionAuto', 'Auto')}</option>
             <option value="vp9">VP9</option>
             <option value="av1">AV1</option>
             <option value="h264">H.264</option>
@@ -261,7 +272,9 @@ export function PopupApp() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[10px] font-medium text-slate-400">Speed</span>
+          <span className="text-[10px] font-medium text-slate-400">
+            {t('labelSpeed', 'Speed')}
+          </span>
           <select
             disabled={!settings.enabled}
             value={settings.media.defaultPlaybackRate}
@@ -285,7 +298,9 @@ export function PopupApp() {
       <footer className="flex items-center justify-between border-t border-slate-800/80 pt-2 text-xs text-slate-400">
         <span className="flex items-center gap-1.5">
           <Volume2 className="h-3.5 w-3.5 text-sky-400" />
-          BG Play: {settings.media.preventBackgroundPause ? 'On' : 'Off'}
+          {settings.media.preventBackgroundPause
+            ? t('footerBgPlayOn', 'BG Play: On')
+            : t('footerBgPlayOff', 'BG Play: Off')}
         </span>
         <button
           type="button"
@@ -293,7 +308,7 @@ export function PopupApp() {
           className="flex items-center gap-1 text-sky-400 hover:text-sky-300"
         >
           <Sliders className="h-3.5 w-3.5" />
-          Full Studio
+          {t('footerFullStudio', 'Full Studio')}
         </button>
       </footer>
     </div>

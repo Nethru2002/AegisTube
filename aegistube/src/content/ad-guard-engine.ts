@@ -1,4 +1,5 @@
 import { AD_CONTAINER_SELECTORS, SKIP_BUTTON_SELECTORS } from '@/shared/constants';
+import { t } from '@/shared/i18n';
 import { ContentFilterBundle, ExtensionSettings } from '@/shared/types';
 import { ProceduralCosmeticEngine } from './procedural-cosmetic';
 import { ShadowHud } from './shadow-hud';
@@ -191,7 +192,7 @@ export class AdGuardEngine {
             estimatedSeconds: Math.min(60, Math.round(duration))
           });
           if (this.settings.showToastNotifications) {
-            this.hud.showToast('Ad stream neutralized', '#38bdf8');
+            this.hud.showToast(t('hudAdNeutralized', 'Ad stream neutralized'), '#38bdf8');
           }
         }
       }

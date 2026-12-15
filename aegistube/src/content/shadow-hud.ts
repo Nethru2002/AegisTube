@@ -1,4 +1,5 @@
 import { CATEGORY_META } from '@/shared/constants';
+import { t } from '@/shared/i18n';
 import {
   SponsorActionType,
   SponsorCategory,
@@ -234,7 +235,7 @@ export class ShadowHud {
     btn.id = 'aegistube-player-btn';
     btn.className = 'ytp-button';
     btn.type = 'button';
-    btn.title = 'AegisTube: Mark or Vote Sponsor Segments';
+    btn.title = t('hudPlayerBtnTitle', 'AegisTube: Mark or Vote Sponsor Segments');
     btn.style.display = 'inline-flex';
     btn.style.alignItems = 'center';
     btn.style.justifyContent = 'center';
@@ -306,7 +307,7 @@ export class ShadowHud {
 
     const title = document.createElement('span');
     title.className = 'composer-title';
-    title.textContent = 'SPONSORBLOCK STUDIO';
+    title.textContent = t('hudComposerTitle', 'SPONSORBLOCK STUDIO');
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'close-btn';
@@ -319,7 +320,7 @@ export class ShadowHud {
 
     const startLabel = document.createElement('label');
     startLabel.className = 'field-label';
-    startLabel.textContent = 'Segment Start Time';
+    startLabel.textContent = t('hudStartTime', 'Segment Start Time');
     const startRow = document.createElement('div');
     startRow.className = 'row';
     const startInput = document.createElement('input');
@@ -332,7 +333,7 @@ export class ShadowHud {
     const setStartBtn = document.createElement('button');
     setStartBtn.className = 'btn';
     setStartBtn.type = 'button';
-    setStartBtn.textContent = 'Now';
+    setStartBtn.textContent = t('hudNow', 'Now');
     setStartBtn.addEventListener('click', () => {
       this.startSec = cb.getCurrentTime();
       startInput.value = formatTimestamp(this.startSec);
@@ -341,7 +342,7 @@ export class ShadowHud {
 
     const endLabel = document.createElement('label');
     endLabel.className = 'field-label';
-    endLabel.textContent = 'Segment End Time';
+    endLabel.textContent = t('hudEndTime', 'Segment End Time');
     const endRow = document.createElement('div');
     endRow.className = 'row';
     const endInput = document.createElement('input');
@@ -354,7 +355,7 @@ export class ShadowHud {
     const setEndBtn = document.createElement('button');
     setEndBtn.className = 'btn';
     setEndBtn.type = 'button';
-    setEndBtn.textContent = 'Now';
+    setEndBtn.textContent = t('hudNow', 'Now');
     setEndBtn.addEventListener('click', () => {
       this.endSec = cb.getCurrentTime();
       endInput.value = formatTimestamp(this.endSec);
@@ -363,7 +364,7 @@ export class ShadowHud {
 
     const catLabel = document.createElement('label');
     catLabel.className = 'field-label';
-    catLabel.textContent = 'Category & Action';
+    catLabel.textContent = t('hudCategoryAction', 'Category & Action');
     const metaRow = document.createElement('div');
     metaRow.className = 'row';
     metaRow.style.gridTemplateColumns = '1fr 96px';
@@ -401,7 +402,9 @@ export class ShadowHud {
     const submitBtn = document.createElement('button');
     submitBtn.className = 'submit-btn';
     submitBtn.type = 'button';
-    submitBtn.textContent = videoId ? 'Submit Segment to SponsorBlock' : 'Open a video first';
+    submitBtn.textContent = videoId
+      ? t('hudSubmitSegment', 'Submit Segment to SponsorBlock')
+      : t('hudOpenVideoFirst', 'Open a video first');
     submitBtn.disabled = !videoId;
 
     submitBtn.addEventListener('click', async () => {
@@ -417,7 +420,7 @@ export class ShadowHud {
 
       submitBtn.disabled = true;
       statusLine.className = 'status';
-      statusLine.textContent = 'Submitting segment...';
+      statusLine.textContent = t('hudSubmitting', 'Submitting segment...');
 
       try {
         await cb.onSubmit({
@@ -428,7 +431,7 @@ export class ShadowHud {
           actionType: this.selectedAction,
           videoDuration: cb.getDuration()
         });
-        statusLine.textContent = 'Segment submitted and indexed.';
+        statusLine.textContent = t('hudSubmitted', 'Segment submitted and indexed.');
       } catch (err: unknown) {
         statusLine.className = 'status error';
         statusLine.textContent = err instanceof Error ? err.message : 'Submission failed.';
@@ -445,7 +448,9 @@ export class ShadowHud {
 
     const listHeader = document.createElement('span');
     listHeader.className = 'field-label';
-    listHeader.textContent = `Indexed Segments (${segments.length})`;
+    listHeader.textContent = t('hudIndexedCount', 'Indexed Segments ($1)', [
+      String(segments.length)
+    ]);
     list.appendChild(listHeader);
 
     segments.forEach((seg) => {
@@ -478,7 +483,6 @@ export class ShadowHud {
       upBtn.className = 'btn-vote';
       upBtn.type = 'button';
       upBtn.textContent = '▲';
-      upBtn.title = 'Upvote valid segment';
       upBtn.addEventListener('click', async () => {
         upBtn.disabled = true;
         try {
@@ -497,7 +501,6 @@ export class ShadowHud {
       downBtn.className = 'btn-vote';
       downBtn.type = 'button';
       downBtn.textContent = '▼';
-      downBtn.title = 'Downvote bad segment';
       downBtn.addEventListener('click', async () => {
         downBtn.disabled = true;
         try {
@@ -550,7 +553,7 @@ export class ShadowHud {
       const btn = document.createElement('button');
       btn.className = 'btn';
       btn.type = 'button';
-      btn.textContent = 'Undo';
+      btn.textContent = t('hudUndo', 'Undo');
       btn.addEventListener('click', () => {
         undo();
         toast.classList.remove('visible');
@@ -564,7 +567,6 @@ export class ShadowHud {
       upBtn.className = 'btn-vote';
       upBtn.type = 'button';
       upBtn.textContent = '▲';
-      upBtn.title = 'Upvote segment';
       upBtn.addEventListener('click', () => {
         void upvote();
         upBtn.textContent = '✓';
@@ -579,7 +581,6 @@ export class ShadowHud {
       downBtn.className = 'btn-vote';
       downBtn.type = 'button';
       downBtn.textContent = '▼';
-      downBtn.title = 'Downvote segment';
       downBtn.addEventListener('click', () => {
         void downvote();
         downBtn.textContent = '✓';

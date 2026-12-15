@@ -27,6 +27,7 @@ import {
   Volume2
 } from 'lucide-react';
 import { CATEGORY_META, EQ_FREQUENCIES } from '@/shared/constants';
+import { t } from '@/shared/i18n';
 import {
   ChannelProfile,
   CodecPreference,
@@ -329,20 +330,20 @@ export function OptionsApp() {
   if (!initialized) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        Loading Control Studio...
+        {t('studioLoading', 'Loading Control Studio...')}
       </div>
     );
   }
 
   const tabs: Array<{ key: TabKey; label: string; icon: typeof Activity }> = [
-    { key: 'overview', label: 'Telemetry', icon: Activity },
-    { key: 'sponsorblock', label: 'SponsorBlock', icon: FastForward },
-    { key: 'channels', label: 'Channels', icon: Users },
-    { key: 'media', label: 'Media Engine', icon: Film },
-    { key: 'network', label: 'Network Rules', icon: Network },
-    { key: 'sync', label: 'Cloud Sync', icon: Cloud },
-    { key: 'focus', label: 'Zen Layout', icon: LayoutGrid },
-    { key: 'audio', label: 'Audio DSP', icon: Volume2 }
+    { key: 'overview', label: t('tabTelemetry', 'Telemetry'), icon: Activity },
+    { key: 'sponsorblock', label: t('tabSponsorBlock', 'SponsorBlock'), icon: FastForward },
+    { key: 'channels', label: t('tabChannels', 'Channels'), icon: Users },
+    { key: 'media', label: t('tabMedia', 'Media Engine'), icon: Film },
+    { key: 'network', label: t('tabNetwork', 'Network Rules'), icon: Network },
+    { key: 'sync', label: t('tabSync', 'Cloud Sync'), icon: Cloud },
+    { key: 'focus', label: t('tabFocus', 'Zen Layout'), icon: LayoutGrid },
+    { key: 'audio', label: t('tabAudio', 'Audio DSP'), icon: Volume2 }
   ];
 
   const maxDaily = Math.max(
@@ -361,9 +362,14 @@ export function OptionsApp() {
               <Shield className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">AegisTube Control Studio</h1>
+              <h1 className="text-xl font-bold tracking-tight">
+                {t('studioTitle', 'AegisTube Control Studio')}
+              </h1>
               <p className="text-sm text-slate-400">
-                Manifest V3 Filtering, k-Anonymity Sponsor Skipping & Audio Normalization
+                {t(
+                  'studioSubtitle',
+                  'Manifest V3 Filtering, k-Anonymity Sponsor Skipping & Audio Normalization'
+                )}
               </p>
             </div>
           </div>
@@ -375,11 +381,11 @@ export function OptionsApp() {
               className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-700"
             >
               <Download className="h-4 w-4" />
-              Export Config
+              {t('btnExportConfig', 'Export Config')}
             </button>
             <label className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-700">
               <Upload className="h-4 w-4" />
-              Import Config
+              {t('btnImportConfig', 'Import Config')}
               <input
                 type="file"
                 accept="application/json"
@@ -430,18 +436,18 @@ export function OptionsApp() {
               <div className="space-y-6">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <StatCard
-                    title="Total Ads Neutralized"
+                    title={t('statTotalAds', 'Total Ads Neutralized')}
                     value={stats.totalAdsBlocked}
                     icon={<Shield className="h-4 w-4" />}
                   />
                   <StatCard
-                    title="Total Sponsors Skipped"
+                    title={t('statTotalSponsors', 'Total Sponsors Skipped')}
                     value={stats.totalSponsorsSkipped}
                     icon={<FastForward className="h-4 w-4" />}
                     accentClass="text-emerald-400"
                   />
                   <StatCard
-                    title="Cumulative Time Saved"
+                    title={t('statCumulativeSaved', 'Cumulative Time Saved')}
                     value={formatDuration(stats.totalSecondsSaved)}
                     icon={<Activity className="h-4 w-4" />}
                     accentClass="text-violet-400"
@@ -450,11 +456,14 @@ export function OptionsApp() {
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <h2 className="mb-4 text-sm font-semibold text-slate-200">
-                    30-Day Activity Distribution
+                    {t('chartTitle', '30-Day Activity Distribution')}
                   </h2>
                   {stats.dailyHistory.length === 0 ? (
                     <p className="py-8 text-center text-sm text-slate-500">
-                      No activity recorded yet. Watch videos on YouTube to populate analytics.
+                      {t(
+                        'chartEmpty',
+                        'No activity recorded yet. Watch videos on YouTube to populate analytics.'
+                      )}
                     </p>
                   ) : (
                     <div className="flex h-36 items-end gap-2">
@@ -491,7 +500,7 @@ export function OptionsApp() {
                     className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium hover:bg-slate-700"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Flush Segment Cache
+                    {t('btnFlushCache', 'Flush Segment Cache')}
                   </button>
                   <button
                     type="button"
@@ -502,7 +511,7 @@ export function OptionsApp() {
                     className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/70"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Telemetry
+                    {t('btnResetTelemetry', 'Reset Telemetry')}
                   </button>
                 </div>
               </div>
@@ -1029,8 +1038,8 @@ export function OptionsApp() {
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Subscribe to external EasyList/uAssets-compatible filter URLs (auto-refreshed every
-                    12 hours).
+                    Subscribe to external EasyList/uAssets-compatible filter URLs (stored in
+                    IndexedDB, auto-refreshed every 12 hours).
                   </p>
 
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[180px_1fr_auto]">
@@ -1166,7 +1175,7 @@ export function OptionsApp() {
                       }
                       className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:border-sky-500/40 hover:text-sky-300"
                     >
-                      Insert Sample Rules
+                      {t('btnInsertSampleRules', 'Insert Sample Rules')}
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
@@ -1213,7 +1222,7 @@ export function OptionsApp() {
                       onClick={() => void handleCompileAndSaveFilters()}
                       className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
                     >
-                      Compile & Apply Ruleset
+                      {t('btnCompileApply', 'Compile & Apply Ruleset')}
                     </button>
                   </div>
                 </div>

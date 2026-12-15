@@ -3,6 +3,10 @@ name = "aegistube-sync-server"
 version = "1.0.0"
 edition = "2021"
 
+[[bin]]
+name = "aegistube-sync-server"
+path = "sync-server/src/main.rs"
+
 [dependencies]
 axum = "0.7.9"
 tokio = { version = "1.43.0", features = ["full"] }

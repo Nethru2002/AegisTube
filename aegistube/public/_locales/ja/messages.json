@@ -1,20 +1,82 @@
 {
-  "extName": {
-    "message": "AegisTube"
-  },
+  "extName": { "message": "AegisTube" },
   "extDescription": {
     "message": "高精度YouTube広告ガード、SponsorBlockスキッパー、Web Audioイコライザー拡張機能。"
   },
-  "extActionTitle": {
-    "message": "AegisTube コントロールセンター"
+  "extActionTitle": { "message": "AegisTube コントロールセンター" },
+  "popupBrand": { "message": "AEGISTUBE" },
+  "popupInitializing": { "message": "AegisTube エンジンを初期化中..." },
+  "statusProtected": { "message": "保護有効" },
+  "statusPaused": { "message": "保護一時停止" },
+  "statusWhitelisted": { "message": "チャンネル許可済み" },
+  "btnOpenStudioTitle": { "message": "コントロールスタジオを開く" },
+  "btnMasterSwitchTitle": { "message": "マスタースイッチ" },
+  "statAdsBlocked": { "message": "広告ブロック" },
+  "statSkipped": { "message": "スキップ" },
+  "statSaved": { "message": "節約時間" },
+  "btnWhitelisted": { "message": "許可済み" },
+  "btnWhitelist": { "message": "許可する" },
+  "labelVideoPrefix": { "message": "動画: $ID$", "placeholders": { "id": { "content": "$1" } } },
+  "labelSegmentsIndexed": { "message": "$COUNT$ セグメント", "placeholders": { "count": { "content": "$1" } } },
+  "toggleAdGuardLabel": { "message": "広告ガード＆自動スキップ" },
+  "toggleAdGuardDesc": { "message": "バナー広告と動画広告を無効化" },
+  "toggleSponsorBlockLabel": { "message": "SponsorBlock エンジン" },
+  "toggleSponsorBlockDesc": { "message": "SHA-256匿名検索で案件パートを自動スキップ" },
+  "toggleAudioLabel": { "message": "音量正規化＆5バンドEQ" },
+  "toggleAudioDesc": { "message": "Web Audio コンプレッサー＆イコライザー" },
+  "toggleShortsLabel": { "message": "YouTube Shorts を非表示" },
+  "toggleShortsDesc": { "message": "Shorts棚とメニュー項目を非表示" },
+  "labelQuality": { "message": "画質" },
+  "labelCodec": { "message": "コーデック" },
+  "labelSpeed": { "message": "再生速度" },
+  "optionAuto": { "message": "自動" },
+  "optionMax": { "message": "最高" },
+  "footerBgPlayOn": { "message": "バックグラウンド: オン" },
+  "footerBgPlayOff": { "message": "バックグラウンド: オフ" },
+  "footerFullStudio": { "message": "詳細設定" },
+  "hudAdNeutralized": { "message": "広告ストリームを無効化しました" },
+  "hudSkippedToast": {
+    "message": "$LABEL$ をスキップ ($SECONDS$秒)",
+    "placeholders": {
+      "label": { "content": "$1" },
+      "seconds": { "content": "$2" }
+    }
   },
-  "statusProtected": {
-    "message": "保護有効"
+  "hudUndo": { "message": "元に戻す" },
+  "hudComposerTitle": { "message": "SPONSORBLOCK スタジオ" },
+  "hudStartTime": { "message": "開始時刻" },
+  "hudEndTime": { "message": "終了時刻" },
+  "hudNow": { "message": "現在時刻" },
+  "hudCategoryAction": { "message": "カテゴリと動作" },
+  "hudSubmitSegment": { "message": "SponsorBlock に送信" },
+  "hudOpenVideoFirst": { "message": "先に動画を開いてください" },
+  "hudSubmitting": { "message": "送信中..." },
+  "hudSubmitted": { "message": "セグメントを送信しました。" },
+  "hudIndexedCount": {
+    "message": "登録済みセグメント ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "statusPaused": {
-    "message": "保護一時停止"
-  },
-  "statusWhitelisted": {
-    "message": "チャンネル許可済み"
-  }
+  "hudPlayerBtnTitle": { "message": "AegisTube: スポンサー区間の登録・評価" },
+  "studioTitle": { "message": "AegisTube コントロールスタジオ" },
+  "studioSubtitle": { "message": "Manifest V3 フィルタリング、匿名 SponsorBlock & Web Audio 正規化" },
+  "studioLoading": { "message": "コントロールスタジオを読み込み中..." },
+  "btnExportConfig": { "message": "設定をエクスポート" },
+  "btnImportConfig": { "message": "設定をインポート" },
+  "tabTelemetry": { "message": "統計" },
+  "tabSponsorBlock": { "message": "SponsorBlock" },
+  "tabChannels": { "message": "チャンネル" },
+  "tabMedia": { "message": "メディアエンジン" },
+  "tabNetwork": { "message": "ネットワークルール" },
+  "tabSync": { "message": "クラウド同期" },
+  "tabFocus": { "message": "集中モード" },
+  "tabAudio": { "message": "オーディオ DSP" },
+  "statTotalAds": { "message": "ブロックした広告数" },
+  "statTotalSponsors": { "message": "スキップした案件数" },
+  "statCumulativeSaved": { "message": "合計節約時間" },
+  "chartTitle": { "message": "30日間のアクティビティ" },
+  "chartEmpty": { "message": "記録がまだありません。YouTubeで動画を再生すると集計されます。" },
+  "btnFlushCache": { "message": "キャッシュを削除" },
+  "btnResetTelemetry": { "message": "統計をリセット" },
+  "btnInsertSampleRules": { "message": "サンプルルールを挿入" },
+  "btnCompileApply": { "message": "コンパイルして適用" }
 }
