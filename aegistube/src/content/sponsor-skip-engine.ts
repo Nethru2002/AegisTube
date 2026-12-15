@@ -3,7 +3,9 @@ import {
   ExtensionSettings,
   RuntimeResponse,
   SponsorCategory,
-  SponsorSegment
+  SponsorSegment,
+  SponsorSubmissionPayload,
+  SponsorVoteType
 } from '@/shared/types';
 import { ShadowHud } from './shadow-hud';
 
@@ -13,6 +15,8 @@ export class SponsorSkipEngine {
   private currentVideoId: string | null = null;
   private segments: SponsorSegment[] = [];
   private skippedUUIDs = new Set<string>();
+  private pingedUUIDs = new Set<string>();
+  private channelDisabled = false;
   private mutedBySegmentUUID: string | null = null;
   private boundVideo: HTMLVideoElement | null = null;
   private readonly onTimeUpdateBound: () => void;
@@ -23,6 +27,32 @@ export class SponsorSkipEngine {
     this.hud = hud;
     this.onTimeUpdateBound = () => this.handleTimeUpdate();
     this.onLoadedMetadataBound = () => this.renderMarkers();
+
+    this.hud.bindComposerCallbacks({
+      getVideoId: () => this.currentVideoId,
+      getCurrentTime: () => this.getCurrentVideoElement()?.currentTime ?? 0,
+      getDuration: () => this.getCurrentVideoElement()?.duration ?? 0,
+      getSegments: () => this.segments,
+      seekTo: (time) => {
+        const video = this.getCurrentVideoElement();
+        if (video) {
+          video.currentTime = time;
+        }
+      },
+      onSubmit: (payload) => this.submitSegment(payload),
+      onVote: (uuid, voteType) => this.voteSegment(uuid, voteType)
+    });
+  }
+
+  public setChannelDisabled(disabled: boolean): void {
+    if (this.channelDisabled === disabled) return;
+    this.channelDisabled = disabled;
+    if (disabled) {
+      this.releaseMuteIfNeeded();
+      this.hud.clearTimelineMarkers();
+    } else if (this.currentVideoId) {
+      void this.loadVideo(this.currentVideoId);
+    }
   }
 
   public updateSettings(settings: ExtensionSettings): void {
@@ -39,10 +69,12 @@ export class SponsorSkipEngine {
     this.currentVideoId = videoId;
     this.segments = [];
     this.skippedUUIDs.clear();
+    this.pingedUUIDs.clear();
     this.releaseMuteIfNeeded();
     this.hud.clearTimelineMarkers();
 
-    if (!videoId || !this.settings.enabled || !this.settings.sponsorBlockEnabled) {
+    if (!videoId || !this.settings.enabled || !this.settings.sponsorBlockEnabled || this.channelDisabled) {
+      this.hud.refreshComposerIfOpen();
       return;
     }
 
@@ -50,7 +82,10 @@ export class SponsorSkipEngine {
       (cat) => this.settings.enabledCategories[cat]
     );
 
-    if (categories.length === 0) return;
+    if (categories.length === 0) {
+      this.hud.refreshComposerIfOpen();
+      return;
+    }
 
     try {
       const response = (await chrome.runtime.sendMessage({
@@ -66,12 +101,46 @@ export class SponsorSkipEngine {
       this.segments = response.data;
       this.attachToVideoElement();
       this.renderMarkers();
+      this.hud.refreshComposerIfOpen();
     } catch {
     }
   }
 
+  public async submitSegment(payload: SponsorSubmissionPayload): Promise<void> {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'SUBMIT_SPONSOR_SEGMENT',
+      payload
+    })) as RuntimeResponse<SponsorSegment[]>;
+
+    if (!response?.ok) {
+      throw new Error(response?.error || 'Submission failed');
+    }
+
+    if (this.currentVideoId === payload.videoId) {
+      await this.loadVideo(payload.videoId);
+    }
+  }
+
+  public async voteSegment(uuid: string, voteType: SponsorVoteType): Promise<void> {
+    const response = (await chrome.runtime.sendMessage({
+      type: 'VOTE_SPONSOR_SEGMENT',
+      uuid,
+      voteType,
+      videoId: this.currentVideoId ?? undefined
+    })) as RuntimeResponse<null>;
+
+    if (!response?.ok) {
+      throw new Error(response?.error || 'Vote failed');
+    }
+
+    if (voteType === 0 && this.currentVideoId) {
+      await this.loadVideo(this.currentVideoId);
+    }
+  }
+
   public attachToVideoElement(): void {
-    const video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
+    this.hud.ensurePlayerButton();
+    const video = this.getCurrentVideoElement();
     if (this.boundVideo === video) return;
 
     if (this.boundVideo) {
@@ -87,13 +156,16 @@ export class SponsorSkipEngine {
   }
 
   public renderMarkers(): void {
-    const video = this.boundVideo ?? document.querySelector<HTMLVideoElement>('video.html5-main-video');
+    const video = this.boundVideo ?? this.getCurrentVideoElement();
     if (!video || !Number.isFinite(video.duration)) return;
 
     this.hud.renderTimelineMarkers(
       this.segments,
       video.duration,
-      this.settings.enabled && this.settings.sponsorBlockEnabled && this.settings.showTimelineMarkers
+      this.settings.enabled &&
+        this.settings.sponsorBlockEnabled &&
+        this.settings.showTimelineMarkers &&
+        !this.channelDisabled
     );
   }
 
@@ -106,8 +178,17 @@ export class SponsorSkipEngine {
     this.hud.clearTimelineMarkers();
   }
 
+  private getCurrentVideoElement(): HTMLVideoElement | null {
+    return document.querySelector<HTMLVideoElement>('video.html5-main-video');
+  }
+
   private handleTimeUpdate(): void {
-    if (!this.settings.enabled || !this.settings.sponsorBlockEnabled || !this.boundVideo) {
+    if (
+      !this.settings.enabled ||
+      !this.settings.sponsorBlockEnabled ||
+      this.channelDisabled ||
+      !this.boundVideo
+    ) {
       return;
     }
 
@@ -145,6 +226,14 @@ export class SponsorSkipEngine {
         const savedSeconds = Math.max(0, end - returnTime);
         this.boundVideo.currentTime = end;
 
+        if (!this.pingedUUIDs.has(seg.UUID)) {
+          this.pingedUUIDs.add(seg.UUID);
+          void chrome.runtime.sendMessage({
+            type: 'PING_SPONSOR_VIEW',
+            uuid: seg.UUID
+          });
+        }
+
         void chrome.runtime.sendMessage({
           type: 'RECORD_SPONSOR_SKIPPED',
           category: seg.category,
@@ -156,10 +245,14 @@ export class SponsorSkipEngine {
           this.hud.showToast(
             `Skipped ${meta?.label ?? seg.category} (${Math.round(savedSeconds)}s)`,
             meta?.color ?? '#22c55e',
-            () => {
-              if (this.boundVideo) {
-                this.boundVideo.currentTime = returnTime;
-              }
+            {
+              onUndo: () => {
+                if (this.boundVideo) {
+                  this.boundVideo.currentTime = returnTime;
+                }
+              },
+              onUpvote: () => this.voteSegment(seg.UUID, 1),
+              onDownvote: () => this.voteSegment(seg.UUID, 0)
             }
           );
         }

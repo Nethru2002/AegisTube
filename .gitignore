@@ -5,6 +5,9 @@ node_modules/
 dist/
 build/
 out/
+build-artifacts/
+test-results/
+playwright-report/
 
 .env
 .env.local

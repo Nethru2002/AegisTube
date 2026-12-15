@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "AegisTube"
+  },
+  "extDescription": {
+    "message": "Bloqueador avanzado de anuncios en YouTube, salto de patrocinadores SponsorBlock y normalizador de audio."
+  },
+  "extActionTitle": {
+    "message": "Centro de Control AegisTube"
+  },
+  "statusProtected": {
+    "message": "Protección Activa"
+  },
+  "statusPaused": {
+    "message": "Protección Pausada"
+  },
+  "statusWhitelisted": {
+    "message": "Canal en Lista Blanca"
+  }
+}

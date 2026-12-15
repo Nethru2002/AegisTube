@@ -29,12 +29,12 @@ jobs:
         run: npm run typecheck
         working-directory: ./aegistube
 
-      - name: Build Extension
-        run: npm run build
+      - name: Build Chrome & Firefox Targets
+        run: npm run build:targets
         working-directory: ./aegistube
 
-      - name: Run Unit Tests
-        run: npx vitest run
+      - name: Run Unit Test Suite
+        run: npm run test:unit
         working-directory: ./aegistube
 
       - name: Install Playwright Browsers & Dependencies
@@ -42,11 +42,17 @@ jobs:
         working-directory: ./aegistube
 
       - name: Run Playwright E2E Tests with Xvfb
-        run: xvfb-run --auto-servernum npx playwright test
+        run: xvfb-run --auto-servernum npm run test:e2e
         working-directory: ./aegistube
 
-      - name: Archive Production Artifacts
+      - name: Archive Chrome MV3 Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: aegistube-v3-bundle
-          path: aegistube/dist/
+          name: aegistube-chrome-mv3
+          path: aegistube/build-artifacts/chrome-mv3/
+
+      - name: Archive Firefox MV3 Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegistube-firefox-mv3
+          path: aegistube/build-artifacts/firefox-mv3/

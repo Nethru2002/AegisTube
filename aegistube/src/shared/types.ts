@@ -10,6 +10,37 @@ export type SponsorCategory =
 
 export type SponsorActionType = 'skip' | 'mute' | 'full';
 
+export type SponsorVoteType = 0 | 1 | 20;
+
+export type CodecPreference = 'auto' | 'vp9' | 'av1' | 'h264';
+
+export type QualityPreference =
+  | 'auto'
+  | 'highres'
+  | 'hd2160'
+  | 'hd1440'
+  | 'hd1080'
+  | 'hd720'
+  | 'large'
+  | 'medium'
+  | 'small';
+
+export interface MediaSettings {
+  preferredQuality: QualityPreference;
+  defaultPlaybackRate: number;
+  lockPlaybackRate: boolean;
+  preventBackgroundPause: boolean;
+  mouseWheelSpeedControl: boolean;
+}
+
+export interface ChannelProfile {
+  channelId: string;
+  channelName: string;
+  whitelisted: boolean;
+  disableSponsorBlock: boolean;
+  playbackRateOverride?: number;
+}
+
 export interface SponsorSegment {
   UUID: string;
   category: SponsorCategory;
@@ -19,6 +50,16 @@ export interface SponsorSegment {
   locked: number;
   votes: number;
   description: string;
+}
+
+export interface SponsorSubmissionPayload {
+  videoId: string;
+  startTime: number;
+  endTime: number;
+  category: SponsorCategory;
+  actionType: SponsorActionType;
+  videoDuration?: number;
+  description?: string;
 }
 
 export interface SponsorVideoRecord {
@@ -39,26 +80,52 @@ export interface AudioSettings {
   compressorThreshold: number;
   compressorRatio: number;
   gainBoost: number;
+  eqEnabled: boolean;
+  eqBands: [number, number, number, number, number];
+}
+
+export interface FilterCompilerStats {
+  totalLines: number;
+  networkBlockRules: number;
+  networkAllowRules: number;
+  cosmeticRules: number;
+  skippedLines: number;
 }
 
 export interface NetworkSettings {
   coreRulesetEnabled: boolean;
   customBlockedDomains: string[];
+  rawFilterRules: string;
+}
+
+export interface SyncSettings {
+  enabled: boolean;
+  serverUrl: string;
+  syncId: string;
+  passphrase: string;
+  lastSyncedAt: number;
 }
 
 export interface ExtensionSettings {
   enabled: boolean;
   adGuardEnabled: boolean;
+  jsonPrunerEnabled: boolean;
+  proceduralCosmeticsEnabled: boolean;
   autoSkipAds: boolean;
   accelerateUnskippableAds: boolean;
   adAccelerationRate: number;
   sponsorBlockEnabled: boolean;
   showTimelineMarkers: boolean;
   showToastNotifications: boolean;
+  codecPreference: CodecPreference;
+  sponsorBlockUserId: string;
+  whitelistedChannels: Record<string, ChannelProfile>;
   enabledCategories: Record<SponsorCategory, boolean>;
   distraction: DistractionSettings;
   audio: AudioSettings;
+  media: MediaSettings;
   network: NetworkSettings;
+  sync: SyncSettings;
 }
 
 export interface DailyStat {
@@ -79,17 +146,38 @@ export interface TelemetryStats {
 export interface TabSessionState {
   tabId: number;
   videoId: string | null;
+  channelId: string | null;
+  channelName: string | null;
   activeSegments: SponsorSegment[];
   adsBlockedInSession: number;
   sponsorsSkippedInSession: number;
 }
 
+export interface MainWorldConfigPayload {
+  enabled: boolean;
+  adGuardEnabled: boolean;
+  jsonPrunerEnabled: boolean;
+  codecPreference: CodecPreference;
+  preferredQuality: QualityPreference;
+  preventBackgroundPause: boolean;
+}
+
 export type RuntimeMessage =
   | { type: 'GET_SPONSOR_SEGMENTS'; videoId: string; categories: SponsorCategory[] }
+  | { type: 'ENSURE_SPONSOR_USER_ID' }
+  | { type: 'SUBMIT_SPONSOR_SEGMENT'; payload: SponsorSubmissionPayload }
+  | { type: 'VOTE_SPONSOR_SEGMENT'; uuid: string; voteType: SponsorVoteType; videoId?: string }
+  | { type: 'PING_SPONSOR_VIEW'; uuid: string }
   | { type: 'RECORD_AD_BLOCKED'; count: number; estimatedSeconds: number }
   | { type: 'RECORD_SPONSOR_SKIPPED'; category: SponsorCategory; secondsSaved: number }
   | { type: 'UPDATE_TAB_STATE'; videoId: string | null; segmentCount: number }
+  | { type: 'UPDATE_CHANNEL_CONTEXT'; channelId: string | null; channelName: string | null }
+  | { type: 'TOGGLE_CHANNEL_WHITELIST'; channelId: string; channelName: string }
+  | { type: 'UPDATE_CHANNEL_PROFILE'; profile: ChannelProfile }
   | { type: 'SYNC_NETWORK_RULES'; settings: NetworkSettings }
+  | { type: 'COMPILE_FILTER_LIST'; rawFilterRules: string; customBlockedDomains: string[] }
+  | { type: 'PUSH_E2EE_SYNC' }
+  | { type: 'PULL_E2EE_SYNC' }
   | { type: 'GET_TAB_STATE'; tabId: number }
   | { type: 'RESET_STATS' }
   | { type: 'CLEAR_CACHE' };

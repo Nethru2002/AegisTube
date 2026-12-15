@@ -1,4 +1,4 @@
-import { ExtensionSettings, SponsorCategory, TelemetryStats } from './types';
+import { ExtensionSettings, QualityPreference, SponsorCategory, TelemetryStats } from './types';
 
 export const SPONSORBLOCK_API_BASE = 'https://sponsor.ajay.app/api';
 
@@ -6,6 +6,50 @@ export const STORAGE_KEYS = {
   SETTINGS: 'aegistube_settings_v1',
   STATS: 'aegistube_stats_v1'
 } as const;
+
+export const BRIDGE_CHANNELS = {
+  CONFIG_SYNC: 'aegistube:config-sync',
+  TELEMETRY_EVENT: 'aegistube:telemetry-event',
+  CHANNEL_METADATA: 'aegistube:channel-metadata'
+} as const;
+
+export const QUALITY_RANK: readonly QualityPreference[] = [
+  'highres',
+  'hd2160',
+  'hd1440',
+  'hd1080',
+  'hd720',
+  'large',
+  'medium',
+  'small'
+] as const;
+
+export const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
+
+export const PRUNE_OBJECT_KEYS = [
+  'adPlacements',
+  'playerAds',
+  'adSlots',
+  'adBreakHeartbeatParams',
+  'adBreakParams',
+  'enforcementMessageViewModel',
+  'adSafetyReason',
+  'auxiliaryUi'
+] as const;
+
+export const PRUNE_RENDERER_KEYS = [
+  'adSlotRenderer',
+  'bannerPromoRenderer',
+  'statementBannerRenderer',
+  'inFeedAdLayoutRenderer',
+  'displayAdRenderer',
+  'promotedSparklesWebRenderer',
+  'promotedVideoRenderer',
+  'companionSlotRenderer',
+  'actionCompanionAdRenderer',
+  'playerLegacyDesktopWatchAdsRenderer',
+  'searchPyvRenderer'
+] as const;
 
 export const CATEGORY_META: Record<
   SponsorCategory,
@@ -56,12 +100,17 @@ export const CATEGORY_META: Record<
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
   adGuardEnabled: true,
+  jsonPrunerEnabled: true,
+  proceduralCosmeticsEnabled: true,
   autoSkipAds: true,
   accelerateUnskippableAds: true,
   adAccelerationRate: 16,
   sponsorBlockEnabled: true,
   showTimelineMarkers: true,
   showToastNotifications: true,
+  codecPreference: 'auto',
+  sponsorBlockUserId: '',
+  whitelistedChannels: {},
   enabledCategories: {
     sponsor: true,
     selfpromo: true,
@@ -82,11 +131,28 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     normalizerEnabled: false,
     compressorThreshold: -24,
     compressorRatio: 8,
-    gainBoost: 1.0
+    gainBoost: 1.0,
+    eqEnabled: false,
+    eqBands: [0, 0, 0, 0, 0]
+  },
+  media: {
+    preferredQuality: 'auto',
+    defaultPlaybackRate: 1.0,
+    lockPlaybackRate: false,
+    preventBackgroundPause: false,
+    mouseWheelSpeedControl: false
   },
   network: {
     coreRulesetEnabled: true,
-    customBlockedDomains: []
+    customBlockedDomains: [],
+    rawFilterRules: ''
+  },
+  sync: {
+    enabled: false,
+    serverUrl: 'http://localhost:8080',
+    syncId: '',
+    passphrase: '',
+    lastSyncedAt: 0
   }
 };
 

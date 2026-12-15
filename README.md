@@ -179,4 +179,3 @@ A: Go to `chrome://extensions`, locate AegisTube, click **Details**, scroll down
 
 **Q: Changes to custom rules are not applying.**  
 A: Ensure your rule matches standard domain syntax (e.g., `adservice.google.com` rather than a full URL with `http://`). Refresh any open YouTube tabs after saving.
-```

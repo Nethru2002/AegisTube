@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS, DEFAULT_STATS } from '@/shared/constants';
+import { generateSponsorBlockUserId } from '@/shared/crypto';
 import { getSettings, getStats, saveSettings, subscribeStorage } from '@/shared/storage';
 import {
+  ChannelProfile,
   ExtensionSettings,
+  FilterCompilerStats,
   RuntimeResponse,
   SponsorCategory,
   TabSessionState,
@@ -17,6 +20,16 @@ interface AppState {
   init: () => Promise<() => void>;
   updateSettings: (updater: (draft: ExtensionSettings) => ExtensionSettings) => Promise<void>;
   toggleCategory: (category: SponsorCategory) => Promise<void>;
+  toggleChannelWhitelist: (channelId: string, channelName: string) => Promise<void>;
+  updateChannelProfile: (profile: ChannelProfile) => Promise<void>;
+  removeChannelProfile: (channelId: string) => Promise<void>;
+  regenerateSponsorUserId: () => Promise<string>;
+  compileFilterRules: (
+    rawFilterRules: string,
+    customBlockedDomains: string[]
+  ) => Promise<FilterCompilerStats>;
+  pushE2eeSync: () => Promise<number>;
+  pullE2eeSync: () => Promise<number>;
   resetStats: () => Promise<void>;
   clearCache: () => Promise<void>;
 }
@@ -29,6 +42,18 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   init: async () => {
     const [settings, stats] = await Promise.all([getSettings(), getStats()]);
+
+    if (!settings.sponsorBlockUserId || settings.sponsorBlockUserId.length < 30) {
+      try {
+        const idRes = (await chrome.runtime.sendMessage({
+          type: 'ENSURE_SPONSOR_USER_ID'
+        })) as RuntimeResponse<string>;
+        if (idRes?.ok && idRes.data) {
+          settings.sponsorBlockUserId = idRes.data;
+        }
+      } catch {
+      }
+    }
 
     let tabSession: TabSessionState | null = null;
     try {
@@ -64,6 +89,88 @@ export const useAppStore = create<AppState>((set, get) => ({
       draft.enabledCategories[category] = !draft.enabledCategories[category];
       return draft;
     });
+  },
+
+  toggleChannelWhitelist: async (channelId, channelName) => {
+    await get().updateSettings((draft) => {
+      const existing = draft.whitelistedChannels[channelId];
+      if (existing) {
+        existing.whitelisted = !existing.whitelisted;
+        existing.channelName = channelName || existing.channelName;
+      } else {
+        draft.whitelistedChannels[channelId] = {
+          channelId,
+          channelName: channelName || channelId,
+          whitelisted: true,
+          disableSponsorBlock: true
+        };
+      }
+      return draft;
+    });
+  },
+
+  updateChannelProfile: async (profile) => {
+    await get().updateSettings((draft) => {
+      draft.whitelistedChannels[profile.channelId] = profile;
+      return draft;
+    });
+  },
+
+  removeChannelProfile: async (channelId) => {
+    await get().updateSettings((draft) => {
+      delete draft.whitelistedChannels[channelId];
+      return draft;
+    });
+  },
+
+  regenerateSponsorUserId: async () => {
+    const newId = generateSponsorBlockUserId();
+    await get().updateSettings((draft) => {
+      draft.sponsorBlockUserId = newId;
+      return draft;
+    });
+    return newId;
+  },
+
+  compileFilterRules: async (rawFilterRules, customBlockedDomains) => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'COMPILE_FILTER_LIST',
+      rawFilterRules,
+      customBlockedDomains
+    })) as RuntimeResponse<FilterCompilerStats>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || 'Filter compilation failed');
+    }
+    return res.data;
+  },
+
+  pushE2eeSync: async () => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'PUSH_E2EE_SYNC'
+    })) as RuntimeResponse<number>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || 'Encrypted sync push failed');
+    }
+
+    const updated = await getSettings();
+    set({ settings: updated });
+    return res.data;
+  },
+
+  pullE2eeSync: async () => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'PULL_E2EE_SYNC'
+    })) as RuntimeResponse<number>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || 'Encrypted sync pull failed');
+    }
+
+    const [updatedSettings, updatedStats] = await Promise.all([getSettings(), getStats()]);
+    set({ settings: updatedSettings, stats: updatedStats });
+    return res.data;
   },
 
   resetStats: async () => {

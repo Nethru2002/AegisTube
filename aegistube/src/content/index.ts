@@ -1,19 +1,51 @@
 import { getSettings, subscribeStorage } from '@/shared/storage';
+import { ChannelProfile, ExtensionSettings } from '@/shared/types';
 import { extractVideoId } from '@/shared/youtube';
 import { AdGuardEngine } from './ad-guard-engine';
 import { AudioEnhancer } from './audio-enhancer';
-import { initializeMainWorldBridge } from './main-world-bridge';
+import { ChannelDetector, DetectedChannel } from './channel-detector';
+import { MainWorldBridge } from './main-world-bridge';
+import { PlayerTools } from './player-tools';
 import { ShadowHud } from './shadow-hud';
 import { SponsorSkipEngine } from './sponsor-skip-engine';
 
 async function bootstrap(): Promise<void> {
-  initializeMainWorldBridge();
-
-  const initialSettings = await getSettings();
+  let latestSettings: ExtensionSettings = await getSettings();
   const hud = new ShadowHud();
-  const adGuard = new AdGuardEngine(initialSettings, hud);
-  const sponsorSkip = new SponsorSkipEngine(initialSettings, hud);
-  const audioEnhancer = new AudioEnhancer(initialSettings.audio, initialSettings.enabled);
+  const adGuard = new AdGuardEngine(latestSettings, hud);
+  const sponsorSkip = new SponsorSkipEngine(latestSettings, hud);
+  const audioEnhancer = new AudioEnhancer(latestSettings.audio, latestSettings.enabled);
+  const playerTools = new PlayerTools(latestSettings, hud);
+  const bridge = new MainWorldBridge();
+
+  const resolveChannelProfile = (channel: DetectedChannel | null): ChannelProfile | null => {
+    if (!channel) return null;
+    return latestSettings.whitelistedChannels[channel.channelId] ?? null;
+  };
+
+  const applyChannelOverrides = (channel: DetectedChannel | null): void => {
+    const profile = resolveChannelProfile(channel);
+    const isWhitelisted = Boolean(profile?.whitelisted);
+    const disableSponsors = Boolean(profile?.whitelisted && profile?.disableSponsorBlock);
+
+    adGuard.setChannelWhitelisted(isWhitelisted);
+    sponsorSkip.setChannelDisabled(disableSponsors);
+    playerTools.setChannelSpeedOverride(profile?.playbackRateOverride);
+    bridge.syncConfig(latestSettings, isWhitelisted);
+  };
+
+  const channelDetector = new ChannelDetector((channel) => {
+    void chrome.runtime.sendMessage({
+      type: 'UPDATE_CHANNEL_CONTEXT',
+      channelId: channel?.channelId ?? null,
+      channelName: channel?.channelName ?? null
+    });
+    applyChannelOverrides(channel);
+  });
+
+  bridge.start(latestSettings, false, (meta) => {
+    channelDetector.ingestMainWorldMetadata(meta.channelId, meta.channelName);
+  });
 
   let activeUrl = '';
 
@@ -23,6 +55,10 @@ async function bootstrap(): Promise<void> {
     activeUrl = nextUrl;
 
     const videoId = extractVideoId(nextUrl);
+    if (!videoId) {
+      channelDetector.reset();
+    }
+
     void chrome.runtime.sendMessage({
       type: 'UPDATE_TAB_STATE',
       videoId,
@@ -31,6 +67,9 @@ async function bootstrap(): Promise<void> {
 
     adGuard.tick();
     sponsorSkip.attachToVideoElement();
+    playerTools.onVideoNavigated(videoId);
+    channelDetector.scanDom();
+    applyChannelOverrides(channelDetector.getCurrent());
     await sponsorSkip.loadVideo(videoId);
 
     const video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
@@ -55,14 +94,19 @@ async function bootstrap(): Promise<void> {
       void handleNavigation();
     }
     sponsorSkip.attachToVideoElement();
+    playerTools.attach();
+    channelDetector.scanDom();
   });
 
   urlWatcher.observe(document.body, { childList: true, subtree: true });
 
   subscribeStorage((updatedSettings) => {
+    latestSettings = updatedSettings;
     adGuard.updateSettings(updatedSettings);
     sponsorSkip.updateSettings(updatedSettings);
     audioEnhancer.updateSettings(updatedSettings.audio, updatedSettings.enabled);
+    playerTools.updateSettings(updatedSettings);
+    applyChannelOverrides(channelDetector.getCurrent());
   });
 }
 

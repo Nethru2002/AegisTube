@@ -26,7 +26,7 @@ test.describe('AegisTube Extension E2E Suite', () => {
   test('loads unpacked extension and exposes service worker', async () => {
     const page = await context.newPage();
     await page.goto('https://example.com');
-    
+
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 15000 });
@@ -36,19 +36,43 @@ test.describe('AegisTube Extension E2E Suite', () => {
     await page.close();
   });
 
-  test('renders options dashboard successfully', async () => {
-    const page = await context.newPage();
+  test('renders options studio and compiles ABP/uBO filter rules live', async () => {
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 15000 });
     }
 
     const extensionId = serviceWorker.url().split('/')[2];
+    const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/options.html`);
 
     await expect(page.locator('h1')).toHaveText('AegisTube Control Studio');
     await expect(page.getByRole('button', { name: 'Telemetry', exact: true })).toBeVisible();
     await expect(page.locator('text=SponsorBlock')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Network Rules', exact: true }).click();
+    await page.getByRole('button', { name: 'Insert Sample Rules', exact: true }).click();
+    await page.getByRole('button', { name: 'Compile & Apply Ruleset', exact: true }).click();
+
+    await expect(page.locator('text=Block: 2')).toBeVisible();
+    await expect(page.locator('text=Allow: 1')).toBeVisible();
+    await expect(page.locator('text=Cosmetic: 2')).toBeVisible();
+    await page.close();
+  });
+
+  test('renders toolbar popup quick controls', async () => {
+    let [serviceWorker] = context.serviceWorkers();
+    if (!serviceWorker) {
+      serviceWorker = await context.waitForEvent('serviceworker', { timeout: 15000 });
+    }
+
+    const extensionId = serviceWorker.url().split('/')[2];
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+
+    await expect(page.locator('h1')).toHaveText('AEGISTUBE');
+    await expect(page.locator('text=Ads Blocked')).toBeVisible();
+    await expect(page.locator('text=Ad Guard & Auto-Skip')).toBeVisible();
     await page.close();
   });
 });

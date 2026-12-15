@@ -1,24 +1,76 @@
 import { useEffect, useState } from 'react';
 import {
   Activity,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   FastForward,
+  FileCode2,
+  Film,
+  KeyRound,
   LayoutGrid,
+  Lock,
   Network,
+  RefreshCw,
   RotateCcw,
   Shield,
+  Sliders,
   Trash2,
   Upload,
+  Users,
   Volume2
 } from 'lucide-react';
-import { CATEGORY_META } from '@/shared/constants';
-import { ExtensionSettings, SponsorCategory } from '@/shared/types';
+import { CATEGORY_META, EQ_FREQUENCIES } from '@/shared/constants';
+import {
+  ChannelProfile,
+  CodecPreference,
+  ExtensionSettings,
+  FilterCompilerStats,
+  QualityPreference,
+  SponsorCategory
+} from '@/shared/types';
 import { formatDuration } from '@/shared/youtube';
 import { StatCard } from '@/ui/components/StatCard';
 import { ToggleSwitch } from '@/ui/components/ToggleSwitch';
 import { useAppStore } from '@/ui/store/useAppStore';
 
-type TabKey = 'overview' | 'sponsorblock' | 'network' | 'focus' | 'audio';
+type TabKey =
+  | 'overview'
+  | 'sponsorblock'
+  | 'channels'
+  | 'media'
+  | 'network'
+  | 'sync'
+  | 'focus'
+  | 'audio';
+
+const EQ_PRESETS: Record<string, [number, number, number, number, number]> = {
+  Flat: [0, 0, 0, 0, 0],
+  'Vocal Clarity': [-3, -1, 4, 5, 2],
+  'Bass Boost': [7, 4, 0, 1, 2],
+  Podcast: [-4, 1, 5, 4, 1],
+  Cinema: [5, 2, -1, 3, 5]
+};
+
+const SAMPLE_FILTER_LIST = [
+  '! AegisTube YouTube Hardening Rules',
+  '||youtube.com/api/stats/qoe*$ping,xhr',
+  '||youtube.com/youtubei/v1/log_event*$xhr',
+  '@@||youtube.com/api/stats/watchtime*$xhr',
+  'youtube.com##ytd-merch-shelf-renderer',
+  'youtube.com##ytd-ticket-shelf-renderer'
+].join('\n');
+
+function generateRandomSyncId(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `aegis-${hex}`;
+}
 
 export function OptionsApp() {
   const {
@@ -28,13 +80,32 @@ export function OptionsApp() {
     init,
     updateSettings,
     toggleCategory,
+    updateChannelProfile,
+    removeChannelProfile,
+    regenerateSponsorUserId,
+    compileFilterRules,
+    pushE2eeSync,
+    pullE2eeSync,
     resetStats,
     clearCache
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [domainInput, setDomainInput] = useState('');
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [rawRulesDraft, setRawRulesDraft] = useState('');
+  const [compilerStats, setCompilerStats] = useState<FilterCompilerStats | null>(null);
+  const [channelIdInput, setChannelIdInput] = useState('');
+  const [channelNameInput, setChannelNameInput] = useState('');
+  const [userIdDraft, setUserIdDraft] = useState('');
+  const [showUserId, setShowUserId] = useState(false);
+  const [syncServerDraft, setSyncServerDraft] = useState('');
+  const [syncIdDraft, setSyncIdDraft] = useState('');
+  const [syncPassphraseDraft, setSyncPassphraseDraft] = useState('');
+  const [showSyncPassphrase, setShowSyncPassphrase] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{ text: string; isError?: boolean } | null>(
+    null
+  );
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
@@ -44,15 +115,44 @@ export function OptionsApp() {
     return () => cleanup?.();
   }, [init]);
 
-  const notify = (msg: string) => {
-    setStatusBanner(msg);
-    window.setTimeout(() => setStatusBanner(null), 3000);
+  useEffect(() => {
+    setUserIdDraft(settings.sponsorBlockUserId);
+    setRawRulesDraft(settings.network.rawFilterRules);
+    setSyncServerDraft(settings.sync.serverUrl);
+    setSyncIdDraft(settings.sync.syncId);
+    setSyncPassphraseDraft(settings.sync.passphrase);
+  }, [
+    settings.sponsorBlockUserId,
+    settings.network.rawFilterRules,
+    settings.sync.serverUrl,
+    settings.sync.syncId,
+    settings.sync.passphrase
+  ]);
+
+  useEffect(() => {
+    if (!initialized || activeTab !== 'network') return;
+    let cancelled = false;
+    void compileFilterRules(rawRulesDraft, settings.network.customBlockedDomains)
+      .then((res) => {
+        if (!cancelled) {
+          setCompilerStats(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialized, activeTab, rawRulesDraft, settings.network.customBlockedDomains, compileFilterRules]);
+
+  const notify = (text: string, isError = false) => {
+    setStatusBanner({ text, isError });
+    window.setTimeout(() => setStatusBanner(null), 3500);
   };
 
   const handleAddDomain = () => {
     const clean = domainInput.trim().toLowerCase();
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(clean)) {
-      notify('Enter a valid domain such as ads.example.com');
+      notify('Enter a valid domain such as ads.example.com', true);
       return;
     }
     if (settings.network.customBlockedDomains.includes(clean)) {
@@ -65,6 +165,99 @@ export function OptionsApp() {
     });
     setDomainInput('');
     notify(`Added ${clean} to dynamic ruleset`);
+  };
+
+  const handleCompileAndSaveFilters = async () => {
+    try {
+      const compiled = await compileFilterRules(
+        rawRulesDraft,
+        settings.network.customBlockedDomains
+      );
+      setCompilerStats(compiled);
+      await updateSettings((draft) => {
+        draft.network.rawFilterRules = rawRulesDraft;
+        return draft;
+      });
+      notify(
+        `Compiled ${compiled.networkBlockRules} block, ${compiled.networkAllowRules} allow, and ${compiled.cosmeticRules} cosmetic rules`
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to compile filter list', true);
+    }
+  };
+
+  const handleAddChannel = () => {
+    const rawId = channelIdInput.trim();
+    if (!rawId || (!rawId.startsWith('UC') && !rawId.startsWith('@'))) {
+      notify('Enter a valid Channel ID (UC...) or handle (@username)', true);
+      return;
+    }
+    const normalizedId = rawId.startsWith('@') ? rawId.toLowerCase() : rawId;
+    const profile: ChannelProfile = {
+      channelId: normalizedId,
+      channelName: channelNameInput.trim() || rawId,
+      whitelisted: true,
+      disableSponsorBlock: true
+    };
+    void updateChannelProfile(profile);
+    setChannelIdInput('');
+    setChannelNameInput('');
+    notify(`Added channel rule for ${profile.channelName}`);
+  };
+
+  const handleSaveUserId = () => {
+    const trimmed = userIdDraft.trim();
+    if (trimmed.length < 30) {
+      notify('SponsorBlock UserID must be at least 30 characters long', true);
+      return;
+    }
+    void updateSettings((draft) => {
+      draft.sponsorBlockUserId = trimmed;
+      return draft;
+    });
+    notify('SponsorBlock contributor UserID updated');
+  };
+
+  const handleCopyUserId = async () => {
+    if (!settings.sponsorBlockUserId) return;
+    await navigator.clipboard.writeText(settings.sponsorBlockUserId);
+    notify('Private UserID copied to clipboard');
+  };
+
+  const handleSaveSyncConfig = async () => {
+    await updateSettings((draft) => {
+      draft.sync.serverUrl = syncServerDraft.trim() || 'http://localhost:8080';
+      draft.sync.syncId = syncIdDraft.trim();
+      draft.sync.passphrase = syncPassphraseDraft;
+      return draft;
+    });
+    notify('Sync credentials saved locally');
+  };
+
+  const handlePushSync = async () => {
+    setIsSyncing(true);
+    try {
+      await handleSaveSyncConfig();
+      await pushE2eeSync();
+      notify('Encrypted profile pushed to sync server');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Sync push failed', true);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handlePullSync = async () => {
+    setIsSyncing(true);
+    try {
+      await handleSaveSyncConfig();
+      await pullE2eeSync();
+      notify('Encrypted profile pulled and decrypted successfully');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Sync pull failed', true);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const handleExport = () => {
@@ -86,7 +279,7 @@ export function OptionsApp() {
         void updateSettings(() => parsed);
         notify('Configuration imported successfully');
       } catch {
-        notify('Invalid JSON configuration file');
+        notify('Invalid JSON configuration file', true);
       }
     };
     reader.readAsText(file);
@@ -95,7 +288,7 @@ export function OptionsApp() {
   if (!initialized) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        Loading Enterprise Console...
+        Loading Control Studio...
       </div>
     );
   }
@@ -103,7 +296,10 @@ export function OptionsApp() {
   const tabs: Array<{ key: TabKey; label: string; icon: typeof Activity }> = [
     { key: 'overview', label: 'Telemetry', icon: Activity },
     { key: 'sponsorblock', label: 'SponsorBlock', icon: FastForward },
+    { key: 'channels', label: 'Channels', icon: Users },
+    { key: 'media', label: 'Media Engine', icon: Film },
     { key: 'network', label: 'Network Rules', icon: Network },
+    { key: 'sync', label: 'Cloud Sync', icon: Cloud },
     { key: 'focus', label: 'Zen Layout', icon: LayoutGrid },
     { key: 'audio', label: 'Audio DSP', icon: Volume2 }
   ];
@@ -112,6 +308,8 @@ export function OptionsApp() {
     1,
     ...stats.dailyHistory.map((d) => d.adsBlocked + d.sponsorsSkipped)
   );
+
+  const channelProfiles = Object.values(settings.whitelistedChannels);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -152,8 +350,14 @@ export function OptionsApp() {
         </header>
 
         {statusBanner && (
-          <div className="mb-6 rounded-xl border border-sky-500/30 bg-sky-950/40 px-4 py-2.5 text-sm text-sky-300">
-            {statusBanner}
+          <div
+            className={`mb-6 rounded-xl border px-4 py-2.5 text-sm ${
+              statusBanner.isError
+                ? 'border-rose-500/40 bg-rose-950/40 text-rose-300'
+                : 'border-sky-500/30 bg-sky-950/40 text-sky-300'
+            }`}
+          >
+            {statusBanner.text}
           </div>
         )}
 
@@ -167,10 +371,10 @@ export function OptionsApp() {
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
-                  className={`flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm font-medium transition ${
+                  className={`flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-left text-sm font-medium transition ${
                     active
-                      ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
-                      : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200 border border-transparent'
+                      ? 'border-sky-500/30 bg-sky-500/15 text-sky-400'
+                      : 'border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-200'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -264,7 +468,7 @@ export function OptionsApp() {
             )}
 
             {activeTab === 'sponsorblock' && (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ToggleSwitch
                     label="Timeline Segment Markers"
@@ -279,7 +483,7 @@ export function OptionsApp() {
                   />
                   <ToggleSwitch
                     label="Skip Toast Notifications"
-                    description="Show Shadow DOM notification with Undo trigger"
+                    description="Show Shadow DOM notification with Undo & Vote triggers"
                     checked={settings.showToastNotifications}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -290,7 +494,63 @@ export function OptionsApp() {
                   />
                 </div>
 
-                <h3 className="pt-2 text-sm font-semibold text-slate-200">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                    <KeyRound className="h-4 w-4 text-sky-400" />
+                    SponsorBlock Contributor Identity (Private UserID)
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Used when submitting or voting on segments. Keep this secret to preserve your
+                    contributor reputation across devices.
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="relative flex-1 min-w-60">
+                      <input
+                        type={showUserId ? 'text' : 'password'}
+                        value={userIdDraft}
+                        onChange={(e) => setUserIdDraft(e.target.value)}
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pr-10 pl-3.5 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowUserId(!showUserId)}
+                        className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-200"
+                        title={showUserId ? 'Hide UserID' : 'Reveal UserID'}
+                      >
+                        {showUserId ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyUserId()}
+                      className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveUserId}
+                      className="rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Save ID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void regenerateSponsorUserId();
+                        notify('Generated new cryptographic SponsorBlock UserID');
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Regenerate
+                    </button>
+                  </div>
+                </div>
+
+                <h3 className="pt-1 text-sm font-semibold text-slate-200">
                   Active Segment Categories
                 </h3>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -317,15 +577,301 @@ export function OptionsApp() {
               </div>
             )}
 
+            {activeTab === 'channels' && (
+              <div className="space-y-5">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <h2 className="text-sm font-semibold text-slate-200">
+                    Add Channel Exception / Override
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Support specific creators by allowing ads or setting custom playback defaults.
+                    You can also whitelist directly from the popup while watching any video.
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <input
+                      type="text"
+                      value={channelIdInput}
+                      onChange={(e) => setChannelIdInput(e.target.value)}
+                      placeholder="Channel ID (UC...) or @handle"
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={channelNameInput}
+                      onChange={(e) => setChannelNameInput(e.target.value)}
+                      placeholder="Display Name (optional)"
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddChannel}
+                      className="rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Add Channel
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <h3 className="text-sm font-semibold text-slate-200">
+                    Configured Channels ({channelProfiles.length})
+                  </h3>
+
+                  {channelProfiles.length === 0 ? (
+                    <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 py-8 text-center text-sm text-slate-500">
+                      No channels whitelisted yet.
+                    </div>
+                  ) : (
+                    channelProfiles.map((profile) => (
+                      <div
+                        key={profile.channelId}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-slate-100">
+                            {profile.channelName}
+                          </div>
+                          <div className="font-mono text-xs text-slate-500">
+                            {profile.channelId}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={profile.whitelisted}
+                              onChange={(e) =>
+                                void updateChannelProfile({
+                                  ...profile,
+                                  whitelisted: e.target.checked
+                                })
+                              }
+                              className="accent-sky-500"
+                            />
+                            Allow Ads
+                          </label>
+
+                          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-300">
+                            <input
+                              type="checkbox"
+                              checked={profile.disableSponsorBlock}
+                              onChange={(e) =>
+                                void updateChannelProfile({
+                                  ...profile,
+                                  disableSponsorBlock: e.target.checked
+                                })
+                              }
+                              className="accent-sky-500"
+                            />
+                            Disable SponsorBlock
+                          </label>
+
+                          <select
+                            value={profile.playbackRateOverride ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value ? Number(e.target.value) : undefined;
+                              void updateChannelProfile({
+                                ...profile,
+                                playbackRateOverride: val
+                              });
+                            }}
+                            className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+                          >
+                            <option value="">Speed: Default</option>
+                            <option value="1">1.0x</option>
+                            <option value="1.25">1.25x</option>
+                            <option value="1.5">1.5x</option>
+                            <option value="1.75">1.75x</option>
+                            <option value="2">2.0x</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => void removeChannelProfile(profile.channelId)}
+                            className="rounded-lg border border-rose-500/30 bg-rose-950/30 p-1.5 text-rose-300 hover:bg-rose-950/60"
+                            title="Remove channel rule"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'media' && (
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Preferred Video Quality
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Automatically locks resolution when a video loads
+                    </p>
+                    <select
+                      value={settings.media.preferredQuality}
+                      onChange={(e) =>
+                        void updateSettings((draft) => {
+                          draft.media.preferredQuality = e.target.value as QualityPreference;
+                          return draft;
+                        })
+                      }
+                      className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="auto">YouTube Auto</option>
+                      <option value="highres">Highest Available (8K / 4K)</option>
+                      <option value="hd2160">4K (2160p)</option>
+                      <option value="hd1440">1440p QHD</option>
+                      <option value="hd1080">1080p HD</option>
+                      <option value="hd720">720p HD</option>
+                      <option value="large">480p</option>
+                      <option value="medium">360p</option>
+                      <option value="small">240p</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Video Codec Preference
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Filter MediaSource codec negotiation at stream startup
+                    </p>
+                    <select
+                      value={settings.codecPreference}
+                      onChange={(e) =>
+                        void updateSettings((draft) => {
+                          draft.codecPreference = e.target.value as CodecPreference;
+                          return draft;
+                        })
+                      }
+                      className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="auto">Auto (Browser Default)</option>
+                      <option value="vp9">VP9 (Balanced 4K / Hardware Decode)</option>
+                      <option value="av1">AV1 (Modern High Efficiency)</option>
+                      <option value="h264">H.264 (Maximum Compatibility / Low CPU)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Default Playback Speed ({settings.media.defaultPlaybackRate.toFixed(2)}x)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateSettings((draft) => {
+                          draft.media.defaultPlaybackRate = 1.0;
+                          return draft;
+                        })
+                      }
+                      className="text-xs text-sky-400 hover:text-sky-300"
+                    >
+                      Reset 1.0x
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={4.0}
+                    step={0.25}
+                    value={settings.media.defaultPlaybackRate}
+                    onChange={(e) =>
+                      void updateSettings((draft) => {
+                        draft.media.defaultPlaybackRate = Number(e.target.value);
+                        return draft;
+                      })
+                    }
+                    className="mt-2.5 w-full accent-sky-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <ToggleSwitch
+                    label="Lock Playback Rate"
+                    description="Re-apply default speed whenever YouTube resets rate"
+                    checked={settings.media.lockPlaybackRate}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.media.lockPlaybackRate = val;
+                        return draft;
+                      })
+                    }
+                  />
+                  <ToggleSwitch
+                    label="Shift + Wheel Speed Scrubbing"
+                    description="Hold Shift and scroll over the player to adjust speed by 0.1x"
+                    checked={settings.media.mouseWheelSpeedControl}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.media.mouseWheelSpeedControl = val;
+                        return draft;
+                      })
+                    }
+                  />
+                  <ToggleSwitch
+                    label="Prevent Background Tab Pause"
+                    description="Spoof visibilityState so playlists keep playing in background tabs"
+                    checked={settings.media.preventBackgroundPause}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.media.preventBackgroundPause = val;
+                        return draft;
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 px-4 py-3 text-xs text-slate-400">
+                  Player Hotkeys: <span className="font-mono text-slate-200">[</span> (-0.25x),{' '}
+                  <span className="font-mono text-slate-200">]</span> (+0.25x),{' '}
+                  <span className="font-mono text-slate-200">\</span> (Reset 1.0x), plus instant
+                  PNG frame capture & Picture-in-Picture icons inside the player bar.
+                </div>
+              </div>
+            )}
+
             {activeTab === 'network' && (
               <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <ToggleSwitch
+                    label="Core DeclarativeNetRequest Ruleset"
+                    description="Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints at network layer"
+                    checked={settings.network.coreRulesetEnabled}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.network.coreRulesetEnabled = val;
+                        return draft;
+                      })
+                    }
+                  />
+                  <ToggleSwitch
+                    label="Main-World JSON Payload Pruner"
+                    description="Strip adPlacements, playerAds & enforcement dialogs before player init"
+                    checked={settings.jsonPrunerEnabled}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.jsonPrunerEnabled = val;
+                        return draft;
+                      })
+                    }
+                  />
+                </div>
+
                 <ToggleSwitch
-                  label="Core DeclarativeNetRequest Ruleset"
-                  description="Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints at network layer"
-                  checked={settings.network.coreRulesetEnabled}
+                  label="Procedural Cosmetic & Anti-Adblock Scanner"
+                  description="Detect and dismiss enforcement overlays and promoted feed cards dynamically"
+                  checked={settings.proceduralCosmeticsEnabled}
                   onChange={(val) =>
                     void updateSettings((draft) => {
-                      draft.network.coreRulesetEnabled = val;
+                      draft.proceduralCosmeticsEnabled = val;
                       return draft;
                     })
                   }
@@ -382,6 +928,192 @@ export function OptionsApp() {
                         </span>
                       ))
                     )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                      <FileCode2 className="h-4 w-4 text-sky-400" />
+                      ABP / uBO Filter-List Compiler
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRawRulesDraft((prev) =>
+                          prev.trim() ? `${prev.trim()}\n${SAMPLE_FILTER_LIST}` : SAMPLE_FILTER_LIST
+                        )
+                      }
+                      className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:border-sky-500/40 hover:text-sky-300"
+                    >
+                      Insert Sample Rules
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Supports network filters (`||domain^$xhr,script`), allow exceptions (`@@||...`),
+                    modifiers (`$third-party`, `$domain=`, `$important`), and CSS cosmetics (`##selector`).
+                  </p>
+
+                  <textarea
+                    rows={8}
+                    value={rawRulesDraft}
+                    onChange={(e) => setRawRulesDraft(e.target.value)}
+                    spellCheck={false}
+                    placeholder="! Paste Adblock Plus or uBlock Origin rules here..."
+                    className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-900 p-3 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                  />
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    {compilerStats && (
+                      <div className="flex flex-wrap gap-2 text-[11px]">
+                        <span className="rounded-md bg-sky-500/15 px-2 py-1 font-mono text-sky-300">
+                          Block: {compilerStats.networkBlockRules}
+                        </span>
+                        <span className="rounded-md bg-emerald-500/15 px-2 py-1 font-mono text-emerald-300">
+                          Allow: {compilerStats.networkAllowRules}
+                        </span>
+                        <span className="rounded-md bg-violet-500/15 px-2 py-1 font-mono text-violet-300">
+                          Cosmetic: {compilerStats.cosmeticRules}
+                        </span>
+                        <span className="rounded-md bg-slate-800 px-2 py-1 font-mono text-slate-400">
+                          Skipped: {compilerStats.skippedLines}
+                        </span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCompileAndSaveFilters()}
+                      className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Compile & Apply Ruleset
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'sync' && (
+              <div className="space-y-5">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                    <Lock className="h-4 w-4 text-sky-400" />
+                    Zero-Knowledge E2EE Profile Synchronization
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    All settings, channel exceptions, custom filter rules, and telemetry are encrypted
+                    locally with PBKDF2 (250k iterations) + AES-256-GCM before leaving your device.
+                  </p>
+                </div>
+
+                <ToggleSwitch
+                  label="Enable Automatic Background Sync"
+                  description="Periodically push encrypted snapshots every 30 minutes"
+                  checked={settings.sync.enabled}
+                  onChange={(val) =>
+                    void updateSettings((draft) => {
+                      draft.sync.enabled = val;
+                      return draft;
+                    })
+                  }
+                />
+
+                <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-slate-300">Sync Server URL</span>
+                    <input
+                      type="url"
+                      value={syncServerDraft}
+                      onChange={(e) => setSyncServerDraft(e.target.value)}
+                      placeholder="http://localhost:8080"
+                      className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-300">Sync Profile ID</span>
+                      <div className="mt-1.5 flex gap-2">
+                        <input
+                          type="text"
+                          value={syncIdDraft}
+                          onChange={(e) => setSyncIdDraft(e.target.value)}
+                          placeholder="e.g. aegis-7f9c2a..."
+                          className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSyncIdDraft(generateRandomSyncId())}
+                          className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
+                        >
+                          Generate
+                        </button>
+                      </div>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-300">
+                        Encryption Passphrase (min 8 chars)
+                      </span>
+                      <div className="relative mt-1.5">
+                        <input
+                          type={showSyncPassphrase ? 'text' : 'password'}
+                          value={syncPassphraseDraft}
+                          onChange={(e) => setSyncPassphraseDraft(e.target.value)}
+                          placeholder="Enter strong secret passphrase"
+                          className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pr-10 pl-3.5 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSyncPassphrase(!showSyncPassphrase)}
+                          className="absolute top-2.5 right-3 text-slate-400 hover:text-slate-200"
+                        >
+                          {showSyncPassphrase ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
+                    <span className="text-xs text-slate-400">
+                      Last Synced:{' '}
+                      {settings.sync.lastSyncedAt > 0
+                        ? new Date(settings.sync.lastSyncedAt).toLocaleString()
+                        : 'Never'}
+                    </span>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={() => void handleSaveSyncConfig()}
+                        className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        Save Config
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={() => void handlePullSync()}
+                        className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        <CloudDownload className="h-4 w-4 text-emerald-400" />
+                        Pull & Decrypt
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSyncing}
+                        onClick={() => void handlePushSync()}
+                        className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                      >
+                        <CloudUpload className="h-4 w-4" />
+                        Push Encrypted Snapshot
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -510,6 +1242,86 @@ export function OptionsApp() {
                       className="mt-2 w-full accent-sky-500"
                     />
                   </label>
+                </div>
+
+                <ToggleSwitch
+                  label="Enable 5-Band Parametric Equalizer"
+                  description="Shape bass, midrange clarity, and treble response in real time"
+                  checked={settings.audio.eqEnabled}
+                  onChange={(val) =>
+                    void updateSettings((draft) => {
+                      draft.audio.eqEnabled = val;
+                      return draft;
+                    })
+                  }
+                />
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                      <Sliders className="h-4 w-4 text-sky-400" />
+                      Equalizer Presets
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(EQ_PRESETS).map(([presetName, bands]) => (
+                        <button
+                          key={presetName}
+                          type="button"
+                          onClick={() =>
+                            void updateSettings((draft) => {
+                              draft.audio.eqEnabled = true;
+                              draft.audio.eqBands = [...bands] as [
+                                number,
+                                number,
+                                number,
+                                number,
+                                number
+                              ];
+                              return draft;
+                            })
+                          }
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-sky-500/40 hover:text-sky-300"
+                        >
+                          {presetName}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
+                    {EQ_FREQUENCIES.map((freq, index) => {
+                      const val = settings.audio.eqBands[index] ?? 0;
+                      const label = freq >= 1000 ? `${freq / 1000} kHz` : `${freq} Hz`;
+                      return (
+                        <label
+                          key={freq}
+                          className="flex flex-col gap-1.5 rounded-lg border border-slate-800/80 bg-slate-900/50 p-3"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-300">{label}</span>
+                            <span className="font-mono text-sky-400">
+                              {val > 0 ? `+${val}` : val} dB
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-12}
+                            max={12}
+                            step={0.5}
+                            value={val}
+                            onChange={(e) => {
+                              const nextVal = Number(e.target.value);
+                              void updateSettings((draft) => {
+                                draft.audio.eqBands[index] = nextVal;
+                                return draft;
+                              });
+                            }}
+                            className="w-full accent-sky-500"
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

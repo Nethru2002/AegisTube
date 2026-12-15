@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "AegisTube"
+  },
+  "extDescription": {
+    "message": "High-precision YouTube ad guard, SponsorBlock k-anonymity skipper, and Web Audio DSP normalizer."
+  },
+  "extActionTitle": {
+    "message": "AegisTube Control Center"
+  },
+  "statusProtected": {
+    "message": "Protection Active"
+  },
+  "statusPaused": {
+    "message": "Protection Paused"
+  },
+  "statusWhitelisted": {
+    "message": "Channel Whitelisted"
+  }
+}

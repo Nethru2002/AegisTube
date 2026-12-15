@@ -1,11 +1,35 @@
 import { DEFAULT_SETTINGS, DEFAULT_STATS, STORAGE_KEYS } from './constants';
 import { ExtensionSettings, TelemetryStats } from './types';
 
+function normalizeEqBands(
+  rawBands: unknown
+): [number, number, number, number, number] {
+  if (Array.isArray(rawBands) && rawBands.length === 5) {
+    return [
+      Number(rawBands[0]) || 0,
+      Number(rawBands[1]) || 0,
+      Number(rawBands[2]) || 0,
+      Number(rawBands[3]) || 0,
+      Number(rawBands[4]) || 0
+    ];
+  }
+  return [0, 0, 0, 0, 0];
+}
+
 function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSettings {
   if (!raw) return structuredClone(DEFAULT_SETTINGS);
+  const mergedAudio = {
+    ...DEFAULT_SETTINGS.audio,
+    ...(raw.audio ?? {})
+  };
+  mergedAudio.eqBands = normalizeEqBands(mergedAudio.eqBands);
+
   return {
     ...DEFAULT_SETTINGS,
     ...raw,
+    whitelistedChannels: {
+      ...(raw.whitelistedChannels ?? {})
+    },
     enabledCategories: {
       ...DEFAULT_SETTINGS.enabledCategories,
       ...(raw.enabledCategories ?? {})
@@ -14,13 +38,18 @@ function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSe
       ...DEFAULT_SETTINGS.distraction,
       ...(raw.distraction ?? {})
     },
-    audio: {
-      ...DEFAULT_SETTINGS.audio,
-      ...(raw.audio ?? {})
+    audio: mergedAudio,
+    media: {
+      ...DEFAULT_SETTINGS.media,
+      ...(raw.media ?? {})
     },
     network: {
       ...DEFAULT_SETTINGS.network,
       ...(raw.network ?? {})
+    },
+    sync: {
+      ...DEFAULT_SETTINGS.sync,
+      ...(raw.sync ?? {})
     }
   };
 }

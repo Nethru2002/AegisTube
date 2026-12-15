@@ -1,14 +1,17 @@
+import { EQ_FREQUENCIES } from '@/shared/constants';
 import { AudioSettings } from '@/shared/types';
 
 interface AudioPipeline {
   context: AudioContext;
   source: MediaElementAudioSourceNode;
+  filters: BiquadFilterNode[];
   compressor: DynamicsCompressorNode;
   gain: GainNode;
 }
 
 export class AudioEnhancer {
   private readonly pipelines = new WeakMap<HTMLVideoElement, AudioPipeline>();
+  private readonly boundVideos = new WeakSet<HTMLVideoElement>();
   private settings: AudioSettings;
   private enabledGlobally = true;
 
@@ -27,10 +30,11 @@ export class AudioEnhancer {
   }
 
   public applyToVideo(video: HTMLVideoElement): void {
-    const active = this.enabledGlobally && this.settings.normalizerEnabled;
+    const compressorActive = this.enabledGlobally && this.settings.normalizerEnabled;
+    const eqActive = this.enabledGlobally && this.settings.eqEnabled;
     let pipeline = this.pipelines.get(video);
 
-    if (!active && !pipeline) {
+    if (!compressorActive && !eqActive && !pipeline) {
       return;
     }
 
@@ -38,26 +42,64 @@ export class AudioEnhancer {
       try {
         const context = new AudioContext();
         const source = context.createMediaElementSource(video);
+
+        const filters = EQ_FREQUENCIES.map((freq, index) => {
+          const filter = context.createBiquadFilter();
+          if (index === 0) {
+            filter.type = 'lowshelf';
+          } else if (index === EQ_FREQUENCIES.length - 1) {
+            filter.type = 'highshelf';
+          } else {
+            filter.type = 'peaking';
+            filter.Q.value = 1.0;
+          }
+          filter.frequency.value = freq;
+          filter.gain.value = 0;
+          return filter;
+        });
+
         const compressor = context.createDynamicsCompressor();
         const gain = context.createGain();
 
-        source.connect(compressor);
+        let previousNode: AudioNode = source;
+        for (const filter of filters) {
+          previousNode.connect(filter);
+          previousNode = filter;
+        }
+        previousNode.connect(compressor);
         compressor.connect(gain);
         gain.connect(context.destination);
 
-        pipeline = { context, source, compressor, gain };
+        pipeline = { context, source, filters, compressor, gain };
         this.pipelines.set(video, pipeline);
       } catch {
         return;
       }
     }
 
-    if (pipeline.context.state === 'suspended') {
+    if (!this.boundVideos.has(video)) {
+      this.boundVideos.add(video);
+      video.addEventListener('play', () => {
+        const p = this.pipelines.get(video);
+        if (p && p.context.state === 'suspended') {
+          void p.context.resume();
+        }
+      });
+    }
+
+    if (pipeline.context.state === 'suspended' && !video.paused) {
       void pipeline.context.resume();
     }
 
     const now = pipeline.context.currentTime;
-    if (active) {
+
+    pipeline.filters.forEach((filter, index) => {
+      const targetDb = eqActive ? (this.settings.eqBands[index] ?? 0) : 0;
+      const clampedDb = Math.max(-12, Math.min(12, targetDb));
+      filter.gain.setTargetAtTime(clampedDb, now, 0.04);
+    });
+
+    if (compressorActive) {
       pipeline.compressor.threshold.setTargetAtTime(this.settings.compressorThreshold, now, 0.05);
       pipeline.compressor.ratio.setTargetAtTime(this.settings.compressorRatio, now, 0.05);
       pipeline.compressor.knee.setTargetAtTime(18, now, 0.05);

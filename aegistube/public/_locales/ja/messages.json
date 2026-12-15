@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "AegisTube"
+  },
+  "extDescription": {
+    "message": "高精度YouTube広告ガード、SponsorBlockスキッパー、Web Audioイコライザー拡張機能。"
+  },
+  "extActionTitle": {
+    "message": "AegisTube コントロールセンター"
+  },
+  "statusProtected": {
+    "message": "保護有効"
+  },
+  "statusPaused": {
+    "message": "保護一時停止"
+  },
+  "statusWhitelisted": {
+    "message": "チャンネル許可済み"
+  }
+}
