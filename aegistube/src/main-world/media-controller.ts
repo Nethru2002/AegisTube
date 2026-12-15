@@ -14,9 +14,11 @@ export class MediaController {
     enabled: true,
     adGuardEnabled: true,
     jsonPrunerEnabled: true,
+    ssaiStripperEnabled: true,
     codecPreference: 'auto',
     preferredQuality: 'auto',
-    preventBackgroundPause: false
+    preventBackgroundPause: false,
+    scriptlets: []
   };
 
   private initialized = false;

@@ -6,11 +6,13 @@ import {
   CloudUpload,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FastForward,
   FileCode2,
   Film,
+  Globe,
   KeyRound,
   LayoutGrid,
   Lock,
@@ -29,6 +31,7 @@ import {
   ChannelProfile,
   CodecPreference,
   ExtensionSettings,
+  FallbackProvider,
   FilterCompilerStats,
   QualityPreference,
   SponsorCategory
@@ -84,6 +87,10 @@ export function OptionsApp() {
     removeChannelProfile,
     regenerateSponsorUserId,
     compileFilterRules,
+    addSubscription,
+    toggleSubscription,
+    removeSubscription,
+    refreshSubscriptions,
     pushE2eeSync,
     pullE2eeSync,
     resetStats,
@@ -94,6 +101,9 @@ export function OptionsApp() {
   const [domainInput, setDomainInput] = useState('');
   const [rawRulesDraft, setRawRulesDraft] = useState('');
   const [compilerStats, setCompilerStats] = useState<FilterCompilerStats | null>(null);
+  const [subNameInput, setSubNameInput] = useState('');
+  const [subUrlInput, setSubUrlInput] = useState('');
+  const [isRefreshingSubs, setIsRefreshingSubs] = useState(false);
   const [channelIdInput, setChannelIdInput] = useState('');
   const [channelNameInput, setChannelNameInput] = useState('');
   const [userIdDraft, setUserIdDraft] = useState('');
@@ -179,10 +189,41 @@ export function OptionsApp() {
         return draft;
       });
       notify(
-        `Compiled ${compiled.networkBlockRules} block, ${compiled.networkAllowRules} allow, and ${compiled.cosmeticRules} cosmetic rules`
+        `Compiled ${compiled.networkBlockRules} block, ${compiled.networkAllowRules} allow, ${compiled.cosmeticRules} cosmetic, ${compiled.proceduralRules} procedural, and ${compiled.scriptletRules} scriptlet rules`
       );
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Failed to compile filter list', true);
+    }
+  };
+
+  const handleAddSubscription = async () => {
+    const cleanUrl = subUrlInput.trim();
+    try {
+      const parsed = new URL(cleanUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        notify('Subscription URL must use http or https', true);
+        return;
+      }
+    } catch {
+      notify('Enter a valid subscription URL', true);
+      return;
+    }
+
+    await addSubscription(subNameInput.trim(), cleanUrl);
+    setSubNameInput('');
+    setSubUrlInput('');
+    notify('Added filter subscription. Click Sync All Lists to fetch rules.');
+  };
+
+  const handleRefreshSubscriptions = async () => {
+    setIsRefreshingSubs(true);
+    try {
+      const updated = await refreshSubscriptions();
+      notify(`Updated ${updated.filter((s) => s.enabled).length} active subscription(s)`);
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to refresh subscriptions', true);
+    } finally {
+      setIsRefreshingSubs(false);
     }
   };
 
@@ -829,6 +870,88 @@ export function OptionsApp() {
                   />
                 </div>
 
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                    <ExternalLink className="h-4 w-4 text-sky-400" />
+                    Alternative Frontend Fallback (Invidious / Piped / Embed)
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    When YouTube blocks playback due to age-gates, region locks, or enforcement
+                    screens, open the video in an alternative frontend.
+                  </p>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <ToggleSwitch
+                      label="Enable Fallback Recovery"
+                      description="Offer fallback routing when playback is blocked"
+                      checked={settings.fallback.enabled}
+                      onChange={(val) =>
+                        void updateSettings((draft) => {
+                          draft.fallback.enabled = val;
+                          return draft;
+                        })
+                      }
+                    />
+                    <ToggleSwitch
+                      label="Auto-Redirect Immediately"
+                      description="Redirect automatically instead of showing confirmation toast"
+                      checked={settings.fallback.autoRedirectOnBlock}
+                      disabled={!settings.fallback.enabled}
+                      onChange={(val) =>
+                        void updateSettings((draft) => {
+                          draft.fallback.autoRedirectOnBlock = val;
+                          return draft;
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-300">Provider</span>
+                      <select
+                        value={settings.fallback.provider}
+                        onChange={(e) => {
+                          const nextProvider = e.target.value as FallbackProvider;
+                          void updateSettings((draft) => {
+                            draft.fallback.provider = nextProvider;
+                            if (nextProvider === 'invidious') {
+                              draft.fallback.instanceUrl = 'https://yewtu.be';
+                            } else if (nextProvider === 'piped') {
+                              draft.fallback.instanceUrl = 'https://piped.video';
+                            }
+                            return draft;
+                          });
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+                      >
+                        <option value="invidious">Invidious</option>
+                        <option value="piped">Piped</option>
+                        <option value="nocookie">youtube-nocookie.com Embed</option>
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-300">
+                        Instance URL
+                      </span>
+                      <input
+                        type="url"
+                        disabled={settings.fallback.provider === 'nocookie'}
+                        value={settings.fallback.instanceUrl}
+                        onChange={(e) =>
+                          void updateSettings((draft) => {
+                            draft.fallback.instanceUrl = e.target.value;
+                            return draft;
+                          })
+                        }
+                        placeholder="https://yewtu.be"
+                        className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:border-sky-500 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 px-4 py-3 text-xs text-slate-400">
                   Player Hotkeys: <span className="font-mono text-slate-200">[</span> (-0.25x),{' '}
                   <span className="font-mono text-slate-200">]</span> (+0.25x),{' '}
@@ -843,7 +966,7 @@ export function OptionsApp() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ToggleSwitch
                     label="Core DeclarativeNetRequest Ruleset"
-                    description="Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints at network layer"
+                    description="Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints"
                     checked={settings.network.coreRulesetEnabled}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -863,19 +986,116 @@ export function OptionsApp() {
                       })
                     }
                   />
+                  <ToggleSwitch
+                    label="SSAI Manifest Stream Stripper"
+                    description="Strip HLS CUE-OUT / DATERANGE & DASH ad Periods from media manifests"
+                    checked={settings.ssaiStripperEnabled}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.ssaiStripperEnabled = val;
+                        return draft;
+                      })
+                    }
+                  />
+                  <ToggleSwitch
+                    label="Procedural & Anti-Adblock Scanner"
+                    description="Execute :has-text(), :xpath(), and enforcement dialog neutralization"
+                    checked={settings.proceduralCosmeticsEnabled}
+                    onChange={(val) =>
+                      void updateSettings((draft) => {
+                        draft.proceduralCosmeticsEnabled = val;
+                        return draft;
+                      })
+                    }
+                  />
                 </div>
 
-                <ToggleSwitch
-                  label="Procedural Cosmetic & Anti-Adblock Scanner"
-                  description="Detect and dismiss enforcement overlays and promoted feed cards dynamically"
-                  checked={settings.proceduralCosmeticsEnabled}
-                  onChange={(val) =>
-                    void updateSettings((draft) => {
-                      draft.proceduralCosmeticsEnabled = val;
-                      return draft;
-                    })
-                  }
-                />
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                      <Globe className="h-4 w-4 text-sky-400" />
+                      Remote Filter-List Subscriptions
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isRefreshingSubs}
+                      onClick={() => void handleRefreshSubscriptions()}
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-500/40 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${isRefreshingSubs ? 'animate-spin' : ''}`}
+                      />
+                      Sync All Lists
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Subscribe to external EasyList/uAssets-compatible filter URLs (auto-refreshed every
+                    12 hours).
+                  </p>
+
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[180px_1fr_auto]">
+                    <input
+                      type="text"
+                      value={subNameInput}
+                      onChange={(e) => setSubNameInput(e.target.value)}
+                      placeholder="List Name"
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    <input
+                      type="url"
+                      value={subUrlInput}
+                      onChange={(e) => setSubUrlInput(e.target.value)}
+                      placeholder="https://example.com/filters.txt"
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddSubscription()}
+                      className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Add List
+                    </button>
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    {settings.network.subscriptions.length === 0 ? (
+                      <span className="text-xs text-slate-500">No remote filter lists added.</span>
+                    ) : (
+                      settings.network.subscriptions.map((sub) => (
+                        <div
+                          key={sub.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs"
+                        >
+                          <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={sub.enabled}
+                              onChange={() => void toggleSubscription(sub.id)}
+                              className="accent-sky-500"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-slate-200">{sub.name}</div>
+                              <div className="truncate font-mono text-[10px] text-slate-500">
+                                {sub.url}
+                              </div>
+                            </div>
+                          </label>
+                          <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                            <span>{sub.ruleCount} rules</span>
+                            <button
+                              type="button"
+                              onClick={() => void removeSubscription(sub.id)}
+                              className="text-slate-400 hover:text-rose-400"
+                              title="Remove subscription"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <h3 className="text-sm font-semibold text-slate-200">
@@ -950,8 +1170,9 @@ export function OptionsApp() {
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Supports network filters (`||domain^$xhr,script`), allow exceptions (`@@||...`),
-                    modifiers (`$third-party`, `$domain=`, `$important`), and CSS cosmetics (`##selector`).
+                    Supports network filters (`||domain^$xhr,script`), exceptions (`@@||...`),
+                    cosmetics (`##selector`, `#@#selector`), procedural (`:has-text()`, `:xpath()`),
+                    and scriptlets (`##+js(set-constant, ...)`).
                   </p>
 
                   <textarea
@@ -974,6 +1195,12 @@ export function OptionsApp() {
                         </span>
                         <span className="rounded-md bg-violet-500/15 px-2 py-1 font-mono text-violet-300">
                           Cosmetic: {compilerStats.cosmeticRules}
+                        </span>
+                        <span className="rounded-md bg-amber-500/15 px-2 py-1 font-mono text-amber-300">
+                          Procedural: {compilerStats.proceduralRules}
+                        </span>
+                        <span className="rounded-md bg-cyan-500/15 px-2 py-1 font-mono text-cyan-300">
+                          Scriptlets: {compilerStats.scriptletRules}
                         </span>
                         <span className="rounded-md bg-slate-800 px-2 py-1 font-mono text-slate-400">
                           Skipped: {compilerStats.skippedLines}

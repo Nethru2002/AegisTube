@@ -9,17 +9,20 @@ import {
 import { compileFilterList } from './filter-compiler';
 import { RulesetManager } from './ruleset-manager';
 import { SponsorBlockClient } from './sponsorblock-client';
+import { SubscriptionManager } from './subscription-manager';
 import { SyncClient } from './sync-client';
 import { TelemetryEngine } from './telemetry-engine';
 
 const sponsorClient = new SponsorBlockClient();
 const telemetry = new TelemetryEngine();
 const rulesetManager = new RulesetManager();
+const subscriptionManager = new SubscriptionManager();
 const syncClient = new SyncClient();
 const tabSessions = new Map<number, TabSessionState>();
 
 const CACHE_ALARM = 'aegistube_prune_cache';
 const SYNC_ALARM = 'aegistube_auto_sync';
+const SUBSCRIPTION_ALARM = 'aegistube_refresh_subscriptions';
 
 async function ensureSponsorUserId(): Promise<string> {
   const settings = await getSettings();
@@ -65,6 +68,7 @@ chrome.runtime.onInstalled.addListener(() => {
   void ensureSponsorUserId();
   chrome.alarms.create(CACHE_ALARM, { periodInMinutes: 10 });
   chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 30 });
+  chrome.alarms.create(SUBSCRIPTION_ALARM, { periodInMinutes: 720 });
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -82,6 +86,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       }
       return undefined;
     });
+  } else if (alarm.name === SUBSCRIPTION_ALARM) {
+    void subscriptionManager.refreshAll().then(() => syncRulesFromStorage());
   }
 });
 
@@ -232,6 +238,18 @@ chrome.runtime.onMessage.addListener(
             message.customBlockedDomains
           );
           return { ok: true, data: compiled.stats };
+        }
+
+        case 'REFRESH_SUBSCRIPTIONS': {
+          const updated = await subscriptionManager.refreshAll();
+          await syncRulesFromStorage();
+          return { ok: true, data: updated };
+        }
+
+        case 'GET_CONTENT_FILTER_BUNDLE': {
+          const settings = await getSettings();
+          const bundle = await rulesetManager.getContentFilterBundle(settings.network);
+          return { ok: true, data: bundle };
         }
 
         case 'PUSH_E2EE_SYNC': {

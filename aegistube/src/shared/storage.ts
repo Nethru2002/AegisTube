@@ -24,6 +24,14 @@ function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSe
   };
   mergedAudio.eqBands = normalizeEqBands(mergedAudio.eqBands);
 
+  const mergedNetwork = {
+    ...DEFAULT_SETTINGS.network,
+    ...(raw.network ?? {})
+  };
+  if (!Array.isArray(mergedNetwork.subscriptions)) {
+    mergedNetwork.subscriptions = [];
+  }
+
   return {
     ...DEFAULT_SETTINGS,
     ...raw,
@@ -43,9 +51,10 @@ function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSe
       ...DEFAULT_SETTINGS.media,
       ...(raw.media ?? {})
     },
-    network: {
-      ...DEFAULT_SETTINGS.network,
-      ...(raw.network ?? {})
+    network: mergedNetwork,
+    fallback: {
+      ...DEFAULT_SETTINGS.fallback,
+      ...(raw.fallback ?? {})
     },
     sync: {
       ...DEFAULT_SETTINGS.sync,

@@ -1,8 +1,15 @@
-import { FilterCompilerStats } from '@/shared/types';
+import {
+  FilterCompilerStats,
+  ProceduralRule,
+  ScriptletRule
+} from '@/shared/types';
 
 export interface CompiledFilterOutput {
   rules: chrome.declarativeNetRequest.Rule[];
   cosmeticSelectors: string[];
+  cosmeticExceptions: string[];
+  proceduralRules: ProceduralRule[];
+  scriptlets: ScriptletRule[];
   stats: FilterCompilerStats;
 }
 
@@ -23,17 +30,74 @@ const RESOURCE_TYPE_MAP: Record<string, chrome.declarativeNetRequest.ResourceTyp
   other: 'other' as chrome.declarativeNetRequest.ResourceType
 };
 
+const SUPPORTED_SCRIPTLETS = new Set([
+  'set-constant',
+  'abort-on-property-read',
+  'addEventListener-defuser',
+  'json-prune'
+]);
+
 const MAX_DYNAMIC_RULES = 4500;
 const ASCII_PATTERN = /^[\x21-\x7E]+$/;
 
-function parseCosmeticLine(line: string): string | null {
-  const ytMatch = line.match(/^(?:(?:www\.|m\.)?youtube\.com)?##(.+)$/);
-  if (!ytMatch?.[1]) return null;
-  const selector = ytMatch[1].trim();
-  if (!selector || selector.includes('+js(') || selector.includes(':has-text(')) {
-    return null;
+function parseScriptletRule(line: string): ScriptletRule | null {
+  const match = line.match(/^(?:(?:www\.|m\.)?youtube\.com)?##\+js\((.+)\)$/);
+  if (!match?.[1]) return null;
+  const parts = match[1].split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+
+  const name = parts[0].replace(/\.js$/i, '');
+  if (!SUPPORTED_SCRIPTLETS.has(name)) return null;
+
+  return {
+    name,
+    args: parts.slice(1)
+  };
+}
+
+function parseCosmeticException(line: string): string | null {
+  const match = line.match(/^(?:(?:www\.|m\.)?youtube\.com)?#@#(.+)$/);
+  if (!match?.[1]) return null;
+  const selector = match[1].trim();
+  return selector || null;
+}
+
+function parseProceduralOrCosmetic(
+  line: string
+): { kind: 'cosmetic'; selector: string } | { kind: 'procedural'; rule: ProceduralRule } | null {
+  const match = line.match(/^(?:(?:www\.|m\.)?youtube\.com)?#(?:\?#)?#(.+)$/);
+  if (!match?.[1]) return null;
+  const body = match[1].trim();
+  if (!body || body.startsWith('+js(')) return null;
+
+  const xpathMatch = body.match(/^:xpath\((.+)\)$/);
+  if (xpathMatch?.[1]) {
+    return {
+      kind: 'procedural',
+      rule: {
+        selector: '*',
+        mode: 'xpath',
+        pattern: xpathMatch[1].trim()
+      }
+    };
   }
-  return selector;
+
+  const hasTextMatch = body.match(/^(.*?):has-text\((.+)\)$/);
+  if (hasTextMatch) {
+    const baseSelector = hasTextMatch[1].trim() || '*';
+    const pattern = hasTextMatch[2].trim();
+    if (!pattern) return null;
+    return {
+      kind: 'procedural',
+      rule: {
+        selector: baseSelector,
+        mode: 'has-text',
+        pattern
+      }
+    };
+  }
+
+  return { kind: 'cosmetic', selector: body };
 }
 
 function parseNetworkRule(
@@ -160,11 +224,17 @@ export function compileFilterList(
 ): CompiledFilterOutput {
   const rules: chrome.declarativeNetRequest.Rule[] = [];
   const cosmeticSet = new Set<string>();
+  const exceptionSet = new Set<string>();
+  const proceduralRules: ProceduralRule[] = [];
+  const scriptlets: ScriptletRule[] = [];
+
   const stats: FilterCompilerStats = {
     totalLines: 0,
     networkBlockRules: 0,
     networkAllowRules: 0,
     cosmeticRules: 0,
+    proceduralRules: 0,
+    scriptletRules: 0,
     skippedLines: 0
   };
 
@@ -201,19 +271,38 @@ export function compileFilterList(
       continue;
     }
 
-    if (trimmed.includes('##') && !trimmed.includes('#@#')) {
-      const selector = parseCosmeticLine(trimmed);
-      if (selector) {
-        cosmeticSet.add(selector);
-        stats.cosmeticRules += 1;
+    if (trimmed.includes('##+js(')) {
+      const scriptlet = parseScriptletRule(trimmed);
+      if (scriptlet) {
+        scriptlets.push(scriptlet);
+        stats.scriptletRules += 1;
       } else {
         stats.skippedLines += 1;
       }
       continue;
     }
 
-    if (trimmed.includes('#@#') || trimmed.includes('#?#')) {
-      stats.skippedLines += 1;
+    if (trimmed.includes('#@#')) {
+      const exc = parseCosmeticException(trimmed);
+      if (exc) {
+        exceptionSet.add(exc);
+      } else {
+        stats.skippedLines += 1;
+      }
+      continue;
+    }
+
+    if (trimmed.includes('##') || trimmed.includes('#?#')) {
+      const parsedCosmetic = parseProceduralOrCosmetic(trimmed);
+      if (!parsedCosmetic) {
+        stats.skippedLines += 1;
+      } else if (parsedCosmetic.kind === 'cosmetic') {
+        cosmeticSet.add(parsedCosmetic.selector);
+        stats.cosmeticRules += 1;
+      } else {
+        proceduralRules.push(parsedCosmetic.rule);
+        stats.proceduralRules += 1;
+      }
       continue;
     }
 
@@ -237,9 +326,16 @@ export function compileFilterList(
     }
   }
 
+  for (const exc of exceptionSet) {
+    cosmeticSet.delete(exc);
+  }
+
   return {
     rules,
     cosmeticSelectors: Array.from(cosmeticSet),
+    cosmeticExceptions: Array.from(exceptionSet),
+    proceduralRules,
+    scriptlets,
     stats
   };
 }

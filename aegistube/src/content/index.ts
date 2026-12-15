@@ -1,5 +1,10 @@
 import { getSettings, subscribeStorage } from '@/shared/storage';
-import { ChannelProfile, ExtensionSettings } from '@/shared/types';
+import {
+  ChannelProfile,
+  ContentFilterBundle,
+  ExtensionSettings,
+  RuntimeResponse
+} from '@/shared/types';
 import { extractVideoId } from '@/shared/youtube';
 import { AdGuardEngine } from './ad-guard-engine';
 import { AudioEnhancer } from './audio-enhancer';
@@ -8,6 +13,14 @@ import { MainWorldBridge } from './main-world-bridge';
 import { PlayerTools } from './player-tools';
 import { ShadowHud } from './shadow-hud';
 import { SponsorSkipEngine } from './sponsor-skip-engine';
+
+function buildFallbackUrl(settings: ExtensionSettings, videoId: string): string {
+  const base = settings.fallback.instanceUrl.trim().replace(/\/+$/, '');
+  if (settings.fallback.provider === 'nocookie') {
+    return `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`;
+  }
+  return `${base}/watch?v=${videoId}`;
+}
 
 async function bootstrap(): Promise<void> {
   let latestSettings: ExtensionSettings = await getSettings();
@@ -34,6 +47,24 @@ async function bootstrap(): Promise<void> {
     bridge.syncConfig(latestSettings, isWhitelisted);
   };
 
+  const refreshFilterBundle = async (): Promise<void> => {
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'GET_CONTENT_FILTER_BUNDLE'
+      })) as RuntimeResponse<ContentFilterBundle>;
+      if (res?.ok && res.data) {
+        adGuard.setContentFilterBundle(res.data);
+        const profile = resolveChannelProfile(channelDetector.getCurrent());
+        bridge.setScriptlets(
+          res.data.scriptlets,
+          latestSettings,
+          Boolean(profile?.whitelisted)
+        );
+      }
+    } catch {
+    }
+  };
+
   const channelDetector = new ChannelDetector((channel) => {
     void chrome.runtime.sendMessage({
       type: 'UPDATE_CHANNEL_CONTEXT',
@@ -43,9 +74,26 @@ async function bootstrap(): Promise<void> {
     applyChannelOverrides(channel);
   });
 
-  bridge.start(latestSettings, false, (meta) => {
-    channelDetector.ingestMainWorldMetadata(meta.channelId, meta.channelName);
-  });
+  bridge.start(
+    latestSettings,
+    false,
+    (meta) => {
+      channelDetector.ingestMainWorldMetadata(meta.channelId, meta.channelName);
+    },
+    () => {
+      if (!latestSettings.enabled || !latestSettings.fallback.enabled) return;
+      const vid = extractVideoId(window.location.href);
+      if (!vid) return;
+      const targetUrl = buildFallbackUrl(latestSettings, vid);
+      if (latestSettings.fallback.autoRedirectOnBlock) {
+        window.location.assign(targetUrl);
+      } else {
+        hud.showToast(`Playback blocked — open in ${latestSettings.fallback.provider}`, '#f59e0b', {
+          onUndo: () => window.location.assign(targetUrl)
+        });
+      }
+    }
+  );
 
   let activeUrl = '';
 
@@ -79,6 +127,7 @@ async function bootstrap(): Promise<void> {
   };
 
   adGuard.start();
+  await refreshFilterBundle();
   await handleNavigation();
 
   window.addEventListener('yt-navigate-finish', () => {
@@ -107,6 +156,7 @@ async function bootstrap(): Promise<void> {
     audioEnhancer.updateSettings(updatedSettings.audio, updatedSettings.enabled);
     playerTools.updateSettings(updatedSettings);
     applyChannelOverrides(channelDetector.getCurrent());
+    void refreshFilterBundle();
   });
 }
 

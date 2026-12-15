@@ -1,3 +1,5 @@
+import { ProceduralRule } from '@/shared/types';
+
 const ENFORCEMENT_PATTERNS = [
   /ad\s*blockers?\s*(?:are\s*not\s*allowed|violate\s*youtube)/i,
   /allow\s*youtube\s*ads/i,
@@ -9,6 +11,11 @@ const PROMOTED_BADGE_PATTERNS = [/^\s*sponsored\s*$/i] as const;
 export class ProceduralCosmeticEngine {
   private lastScanAt = 0;
   private scheduled = false;
+  private userRules: ProceduralRule[] = [];
+
+  public setUserRules(rules: ProceduralRule[]): void {
+    this.userRules = rules;
+  }
 
   public scheduleScan(onNeutralized: (count: number) => void): void {
     if (this.scheduled) return;
@@ -31,7 +38,61 @@ export class ProceduralCosmeticEngine {
     let removed = 0;
     removed += this.neutralizeEnforcementDialogs();
     removed += this.neutralizeSponsoredCards();
+    removed += this.applyUserProceduralRules();
     return removed;
+  }
+
+  private applyUserProceduralRules(): number {
+    let count = 0;
+    for (const rule of this.userRules) {
+      if (rule.mode === 'xpath') {
+        try {
+          const snap = document.evaluate(
+            rule.pattern,
+            document,
+            null,
+            XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+            null
+          );
+          for (let i = 0; i < snap.snapshotLength; i += 1) {
+            const node = snap.snapshotItem(i);
+            if (node instanceof HTMLElement && node.dataset.aegisHidden !== '1') {
+              node.dataset.aegisHidden = '1';
+              node.style.setProperty('display', 'none', 'important');
+              count += 1;
+            }
+          }
+        } catch {
+        }
+        continue;
+      }
+
+      if (rule.mode === 'has-text') {
+        try {
+          const regex = this.compileTextPattern(rule.pattern);
+          const targets = document.querySelectorAll<HTMLElement>(rule.selector);
+          targets.forEach((el) => {
+            if (el.dataset.aegisHidden === '1') return;
+            if (regex.test(el.textContent ?? '')) {
+              el.dataset.aegisHidden = '1';
+              el.style.setProperty('display', 'none', 'important');
+              count += 1;
+            }
+          });
+        } catch {
+        }
+      }
+    }
+    return count;
+  }
+
+  private compileTextPattern(raw: string): RegExp {
+    const regexMatch = raw.match(/^\/(.+)\/([gimsuy]*)$/);
+    if (regexMatch) {
+      return new RegExp(regexMatch[1], regexMatch[2].replace('g', ''));
+    }
+    const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(escaped, 'i');
   }
 
   private neutralizeEnforcementDialogs(): number {

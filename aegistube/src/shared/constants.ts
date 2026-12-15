@@ -4,13 +4,15 @@ export const SPONSORBLOCK_API_BASE = 'https://sponsor.ajay.app/api';
 
 export const STORAGE_KEYS = {
   SETTINGS: 'aegistube_settings_v1',
-  STATS: 'aegistube_stats_v1'
+  STATS: 'aegistube_stats_v1',
+  SUBSCRIPTION_CACHE: 'aegistube_subscription_cache_v1'
 } as const;
 
 export const BRIDGE_CHANNELS = {
   CONFIG_SYNC: 'aegistube:config-sync',
   TELEMETRY_EVENT: 'aegistube:telemetry-event',
-  CHANNEL_METADATA: 'aegistube:channel-metadata'
+  CHANNEL_METADATA: 'aegistube:channel-metadata',
+  PLAYER_BLOCKED: 'aegistube:player-blocked'
 } as const;
 
 export const QUALITY_RANK: readonly QualityPreference[] = [
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
   adGuardEnabled: true,
   jsonPrunerEnabled: true,
+  ssaiStripperEnabled: true,
   proceduralCosmeticsEnabled: true,
   autoSkipAds: true,
   accelerateUnskippableAds: true,
@@ -145,7 +148,14 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   network: {
     coreRulesetEnabled: true,
     customBlockedDomains: [],
-    rawFilterRules: ''
+    rawFilterRules: '',
+    subscriptions: []
+  },
+  fallback: {
+    enabled: false,
+    provider: 'invidious',
+    instanceUrl: 'https://yewtu.be',
+    autoRedirectOnBlock: false
   },
   sync: {
     enabled: false,

@@ -6,6 +6,7 @@ import {
   ChannelProfile,
   ExtensionSettings,
   FilterCompilerStats,
+  FilterSubscription,
   RuntimeResponse,
   SponsorCategory,
   TabSessionState,
@@ -28,6 +29,10 @@ interface AppState {
     rawFilterRules: string,
     customBlockedDomains: string[]
   ) => Promise<FilterCompilerStats>;
+  addSubscription: (name: string, url: string) => Promise<void>;
+  toggleSubscription: (id: string) => Promise<void>;
+  removeSubscription: (id: string) => Promise<void>;
+  refreshSubscriptions: () => Promise<FilterSubscription[]>;
   pushE2eeSync: () => Promise<number>;
   pullE2eeSync: () => Promise<number>;
   resetStats: () => Promise<void>;
@@ -142,6 +147,52 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!res?.ok) {
       throw new Error(res?.error || 'Filter compilation failed');
     }
+    return res.data;
+  },
+
+  addSubscription: async (name, url) => {
+    const id = `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await get().updateSettings((draft) => {
+      draft.network.subscriptions.push({
+        id,
+        name: name.trim() || url,
+        url: url.trim(),
+        enabled: true,
+        lastUpdatedAt: 0,
+        ruleCount: 0
+      });
+      return draft;
+    });
+  },
+
+  toggleSubscription: async (id) => {
+    await get().updateSettings((draft) => {
+      const target = draft.network.subscriptions.find((s) => s.id === id);
+      if (target) {
+        target.enabled = !target.enabled;
+      }
+      return draft;
+    });
+  },
+
+  removeSubscription: async (id) => {
+    await get().updateSettings((draft) => {
+      draft.network.subscriptions = draft.network.subscriptions.filter((s) => s.id !== id);
+      return draft;
+    });
+  },
+
+  refreshSubscriptions: async () => {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'REFRESH_SUBSCRIPTIONS'
+    })) as RuntimeResponse<FilterSubscription[]>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || 'Subscription refresh failed');
+    }
+
+    const updated = await getSettings();
+    set({ settings: updated });
     return res.data;
   },
 

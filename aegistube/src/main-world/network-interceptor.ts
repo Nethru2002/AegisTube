@@ -1,6 +1,8 @@
 import { BRIDGE_CHANNELS } from '@/shared/constants';
 import { MainWorldConfigPayload } from '@/shared/types';
 import { pruneYouTubePayload } from './json-pruner';
+import { ScriptletRunner } from './scriptlet-runner';
+import { stripDashManifest, stripHlsManifest } from './ssai-stream-stripper';
 
 const TARGET_API_PATHS = [
   '/youtubei/v1/player',
@@ -15,16 +17,22 @@ export class NetworkInterceptor {
     enabled: true,
     adGuardEnabled: true,
     jsonPrunerEnabled: true,
+    ssaiStripperEnabled: true,
     codecPreference: 'auto',
     preferredQuality: 'auto',
-    preventBackgroundPause: false
+    preventBackgroundPause: false,
+    scriptlets: []
   };
 
   private readonly xhrUrls = new WeakMap<XMLHttpRequest, string>();
+  private readonly scriptletRunner = new ScriptletRunner();
   private initialized = false;
 
   public updateConfig(next: MainWorldConfigPayload): void {
     this.config = next;
+    if (next.enabled && next.adGuardEnabled && next.scriptlets.length > 0) {
+      this.scriptletRunner.apply(next.scriptlets);
+    }
   }
 
   public install(): void {
@@ -43,8 +51,59 @@ export class NetworkInterceptor {
     return this.config.enabled && this.config.adGuardEnabled && this.config.jsonPrunerEnabled;
   }
 
+  private shouldStripSsai(): boolean {
+    return this.config.enabled && this.config.adGuardEnabled && this.config.ssaiStripperEnabled;
+  }
+
   private isTargetEndpoint(url: string): boolean {
     return TARGET_API_PATHS.some((path) => url.includes(path));
+  }
+
+  private isManifestUrl(url: string): boolean {
+    return (
+      url.includes('manifest.googlevideo.com') ||
+      url.includes('.m3u8') ||
+      url.includes('.mpd')
+    );
+  }
+
+  private applyDynamicJsonPrune(obj: unknown): void {
+    if (!obj || typeof obj !== 'object') return;
+    for (const dottedPath of this.scriptletRunner.getDynamicPrunePaths()) {
+      const parts = dottedPath.split('.').filter(Boolean);
+      let cursor: unknown = obj;
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        if (!cursor || typeof cursor !== 'object') {
+          cursor = null;
+          break;
+        }
+        cursor = (cursor as Record<string, unknown>)[parts[i]];
+      }
+      if (cursor && typeof cursor === 'object') {
+        delete (cursor as Record<string, unknown>)[parts[parts.length - 1]];
+      }
+    }
+  }
+
+  private checkHardPlayerBlock(payload: unknown): void {
+    if (!payload || typeof payload !== 'object') return;
+    const record = payload as Record<string, unknown>;
+    const playability = record.playabilityStatus as Record<string, unknown> | undefined;
+    if (!playability) return;
+
+    const status = String(playability.status ?? '');
+    const reason = String(playability.reason ?? '');
+    if (
+      status === 'LOGIN_REQUIRED' ||
+      status === 'UNPLAYABLE' ||
+      /ad\s*blocker|bot|confirm\s*you/i.test(reason)
+    ) {
+      window.dispatchEvent(
+        new CustomEvent(BRIDGE_CHANNELS.PLAYER_BLOCKED, {
+          detail: { status, reason }
+        })
+      );
+    }
   }
 
   private emitTelemetry(removedCount: number): void {
@@ -75,8 +134,10 @@ export class NetworkInterceptor {
 
     let internalValue: unknown = win[propName];
     if (this.shouldPrune() && internalValue && typeof internalValue === 'object') {
+      this.applyDynamicJsonPrune(internalValue);
       const result = pruneYouTubePayload(internalValue);
       internalValue = result.data;
+      this.checkHardPlayerBlock(internalValue);
       this.emitTelemetry(result.removedCount);
       this.emitChannelMetadata(result.channelId, result.channelName);
     }
@@ -88,8 +149,10 @@ export class NetworkInterceptor {
         get: () => internalValue,
         set: (nextValue: unknown) => {
           if (this.shouldPrune() && nextValue && typeof nextValue === 'object') {
+            this.applyDynamicJsonPrune(nextValue);
             const result = pruneYouTubePayload(nextValue);
             internalValue = result.data;
+            this.checkHardPlayerBlock(internalValue);
             this.emitTelemetry(result.removedCount);
             this.emitChannelMetadata(result.channelId, result.channelName);
           } else {
@@ -149,14 +212,49 @@ export class NetworkInterceptor {
             : input.url;
 
       const response = await originalFetch(input, init);
-      if (!self.shouldPrune() || !self.isTargetEndpoint(urlString) || !response.ok) {
+      if (!response.ok) return response;
+
+      if (self.shouldStripSsai() && self.isManifestUrl(urlString)) {
+        try {
+          const text = await response.clone().text();
+          let modified = text;
+          let stripped = 0;
+
+          if (text.includes('#EXTM3U')) {
+            const hlsRes = stripHlsManifest(text);
+            modified = hlsRes.text;
+            stripped = hlsRes.strippedSegments;
+          } else if (text.includes('<MPD')) {
+            const dashRes = stripDashManifest(text);
+            modified = dashRes.text;
+            stripped = dashRes.strippedPeriods;
+          }
+
+          if (stripped > 0) {
+            self.emitTelemetry(stripped);
+            const headers = new Headers(response.headers);
+            headers.delete('content-length');
+            return new Response(modified, {
+              status: response.status,
+              statusText: response.statusText,
+              headers
+            });
+          }
+        } catch {
+          return response;
+        }
+      }
+
+      if (!self.shouldPrune() || !self.isTargetEndpoint(urlString)) {
         return response;
       }
 
       try {
         const cloned = response.clone();
         const json = (await cloned.json()) as unknown;
+        self.applyDynamicJsonPrune(json);
         const result = pruneYouTubePayload(json);
+        self.checkHardPlayerBlock(result.data);
         self.emitChannelMetadata(result.channelId, result.channelName);
 
         if (result.removedCount === 0) {
@@ -199,7 +297,10 @@ export class NetworkInterceptor {
       body?: Document | XMLHttpRequestBodyInit | null
     ): void {
       const targetUrl = self.xhrUrls.get(this) ?? '';
-      if (self.shouldPrune() && self.isTargetEndpoint(targetUrl)) {
+      const isApi = self.shouldPrune() && self.isTargetEndpoint(targetUrl);
+      const isManifest = self.shouldStripSsai() && self.isManifestUrl(targetUrl);
+
+      if (isApi || isManifest) {
         const origResponseTextDesc = Object.getOwnPropertyDescriptor(
           XMLHttpRequest.prototype,
           'responseText'
@@ -214,9 +315,25 @@ export class NetworkInterceptor {
 
         const ensurePruned = (rawText: string) => {
           if (cachedPrunedText !== null) return;
+          if (isManifest) {
+            if (rawText.includes('#EXTM3U')) {
+              const res = stripHlsManifest(rawText);
+              cachedPrunedText = res.text;
+              self.emitTelemetry(res.strippedSegments);
+              return;
+            }
+            if (rawText.includes('<MPD')) {
+              const res = stripDashManifest(rawText);
+              cachedPrunedText = res.text;
+              self.emitTelemetry(res.strippedPeriods);
+              return;
+            }
+          }
           try {
             const parsed = JSON.parse(rawText) as unknown;
+            self.applyDynamicJsonPrune(parsed);
             const result = pruneYouTubePayload(parsed);
+            self.checkHardPlayerBlock(result.data);
             self.emitChannelMetadata(result.channelId, result.channelName);
             if (result.removedCount > 0) {
               self.emitTelemetry(result.removedCount);
@@ -236,7 +353,7 @@ export class NetworkInterceptor {
             configurable: true,
             get: () => {
               const raw = String(origResponseTextDesc.get?.call(this) ?? '');
-              if (this.readyState === 4 && raw.length > 0 && self.shouldPrune()) {
+              if (this.readyState === 4 && raw.length > 0) {
                 ensurePruned(raw);
                 return cachedPrunedText ?? raw;
               }
@@ -250,14 +367,16 @@ export class NetworkInterceptor {
             configurable: true,
             get: () => {
               const raw = origResponseDesc.get?.call(this);
-              if (this.readyState === 4 && self.shouldPrune()) {
+              if (this.readyState === 4) {
                 if (typeof raw === 'string') {
                   ensurePruned(raw);
                   return cachedPrunedText ?? raw;
                 }
-                if (raw && typeof raw === 'object' && this.responseType === 'json') {
+                if (isApi && raw && typeof raw === 'object' && this.responseType === 'json') {
                   if (cachedPrunedObj === null) {
+                    self.applyDynamicJsonPrune(raw);
                     const result = pruneYouTubePayload(raw);
+                    self.checkHardPlayerBlock(result.data);
                     self.emitTelemetry(result.removedCount);
                     cachedPrunedObj = result.data;
                   }
@@ -289,7 +408,9 @@ export class NetworkInterceptor {
         typeof parsed === 'object' &&
         ('adPlacements' in parsed || 'playerAds' in parsed || 'adSlots' in parsed)
       ) {
+        self.applyDynamicJsonPrune(parsed);
         const result = pruneYouTubePayload(parsed);
+        self.checkHardPlayerBlock(result.data);
         self.emitTelemetry(result.removedCount);
         self.emitChannelMetadata(result.channelId, result.channelName);
         return result.data;

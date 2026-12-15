@@ -25,6 +25,15 @@ export type QualityPreference =
   | 'medium'
   | 'small';
 
+export type FallbackProvider = 'invidious' | 'piped' | 'nocookie';
+
+export interface FallbackSettings {
+  enabled: boolean;
+  provider: FallbackProvider;
+  instanceUrl: string;
+  autoRedirectOnBlock: boolean;
+}
+
 export interface MediaSettings {
   preferredQuality: QualityPreference;
   defaultPlaybackRate: number;
@@ -84,11 +93,40 @@ export interface AudioSettings {
   eqBands: [number, number, number, number, number];
 }
 
+export interface FilterSubscription {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  lastUpdatedAt: number;
+  ruleCount: number;
+}
+
+export interface ProceduralRule {
+  selector: string;
+  mode: 'has-text' | 'xpath';
+  pattern: string;
+}
+
+export interface ScriptletRule {
+  name: string;
+  args: string[];
+}
+
+export interface ContentFilterBundle {
+  cosmeticSelectors: string[];
+  cosmeticExceptions: string[];
+  proceduralRules: ProceduralRule[];
+  scriptlets: ScriptletRule[];
+}
+
 export interface FilterCompilerStats {
   totalLines: number;
   networkBlockRules: number;
   networkAllowRules: number;
   cosmeticRules: number;
+  proceduralRules: number;
+  scriptletRules: number;
   skippedLines: number;
 }
 
@@ -96,6 +134,7 @@ export interface NetworkSettings {
   coreRulesetEnabled: boolean;
   customBlockedDomains: string[];
   rawFilterRules: string;
+  subscriptions: FilterSubscription[];
 }
 
 export interface SyncSettings {
@@ -110,6 +149,7 @@ export interface ExtensionSettings {
   enabled: boolean;
   adGuardEnabled: boolean;
   jsonPrunerEnabled: boolean;
+  ssaiStripperEnabled: boolean;
   proceduralCosmeticsEnabled: boolean;
   autoSkipAds: boolean;
   accelerateUnskippableAds: boolean;
@@ -125,6 +165,7 @@ export interface ExtensionSettings {
   audio: AudioSettings;
   media: MediaSettings;
   network: NetworkSettings;
+  fallback: FallbackSettings;
   sync: SyncSettings;
 }
 
@@ -157,9 +198,11 @@ export interface MainWorldConfigPayload {
   enabled: boolean;
   adGuardEnabled: boolean;
   jsonPrunerEnabled: boolean;
+  ssaiStripperEnabled: boolean;
   codecPreference: CodecPreference;
   preferredQuality: QualityPreference;
   preventBackgroundPause: boolean;
+  scriptlets: ScriptletRule[];
 }
 
 export type RuntimeMessage =
@@ -176,6 +219,8 @@ export type RuntimeMessage =
   | { type: 'UPDATE_CHANNEL_PROFILE'; profile: ChannelProfile }
   | { type: 'SYNC_NETWORK_RULES'; settings: NetworkSettings }
   | { type: 'COMPILE_FILTER_LIST'; rawFilterRules: string; customBlockedDomains: string[] }
+  | { type: 'REFRESH_SUBSCRIPTIONS' }
+  | { type: 'GET_CONTENT_FILTER_BUNDLE' }
   | { type: 'PUSH_E2EE_SYNC' }
   | { type: 'PULL_E2EE_SYNC' }
   | { type: 'GET_TAB_STATE'; tabId: number }

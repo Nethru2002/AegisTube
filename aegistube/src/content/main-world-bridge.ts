@@ -1,9 +1,14 @@
 import { BRIDGE_CHANNELS } from '@/shared/constants';
-import { ExtensionSettings, MainWorldConfigPayload } from '@/shared/types';
+import { ExtensionSettings, MainWorldConfigPayload, ScriptletRule } from '@/shared/types';
 
 export interface ChannelMetadataEvent {
   channelId: string;
   channelName: string | null;
+}
+
+export interface PlayerBlockedEvent {
+  status: string;
+  reason: string;
 }
 
 interface TelemetryEventDetail {
@@ -13,14 +18,18 @@ interface TelemetryEventDetail {
 
 export class MainWorldBridge {
   private initialized = false;
+  private activeScriptlets: ScriptletRule[] = [];
   private onChannelDetected?: (meta: ChannelMetadataEvent) => void;
+  private onPlayerBlocked?: (evt: PlayerBlockedEvent) => void;
 
   public start(
     settings: ExtensionSettings,
     channelWhitelisted: boolean,
-    onChannelDetected?: (meta: ChannelMetadataEvent) => void
+    onChannelDetected?: (meta: ChannelMetadataEvent) => void,
+    onPlayerBlocked?: (evt: PlayerBlockedEvent) => void
   ): void {
     this.onChannelDetected = onChannelDetected;
+    this.onPlayerBlocked = onPlayerBlocked;
     this.syncConfig(settings, channelWhitelisted);
 
     if (this.initialized) return;
@@ -43,6 +52,18 @@ export class MainWorldBridge {
         this.onChannelDetected(detail);
       }
     });
+
+    window.addEventListener(BRIDGE_CHANNELS.PLAYER_BLOCKED, (event: Event) => {
+      const detail = (event as CustomEvent<PlayerBlockedEvent>).detail;
+      if (detail && this.onPlayerBlocked) {
+        this.onPlayerBlocked(detail);
+      }
+    });
+  }
+
+  public setScriptlets(scriptlets: ScriptletRule[], settings: ExtensionSettings, channelWhitelisted: boolean): void {
+    this.activeScriptlets = scriptlets;
+    this.syncConfig(settings, channelWhitelisted);
   }
 
   public syncConfig(settings: ExtensionSettings, channelWhitelisted = false): void {
@@ -50,9 +71,11 @@ export class MainWorldBridge {
       enabled: settings.enabled,
       adGuardEnabled: settings.adGuardEnabled && !channelWhitelisted,
       jsonPrunerEnabled: settings.jsonPrunerEnabled && !channelWhitelisted,
+      ssaiStripperEnabled: settings.ssaiStripperEnabled && !channelWhitelisted,
       codecPreference: settings.codecPreference,
       preferredQuality: settings.media.preferredQuality,
-      preventBackgroundPause: settings.media.preventBackgroundPause
+      preventBackgroundPause: settings.media.preventBackgroundPause,
+      scriptlets: this.activeScriptlets
     };
 
     window.dispatchEvent(

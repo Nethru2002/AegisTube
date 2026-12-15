@@ -1,5 +1,5 @@
 import { AD_CONTAINER_SELECTORS, SKIP_BUTTON_SELECTORS } from '@/shared/constants';
-import { ExtensionSettings } from '@/shared/types';
+import { ContentFilterBundle, ExtensionSettings } from '@/shared/types';
 import { ProceduralCosmeticEngine } from './procedural-cosmetic';
 import { ShadowHud } from './shadow-hud';
 
@@ -8,16 +8,28 @@ export class AdGuardEngine {
   private settings: ExtensionSettings;
   private readonly hud: ShadowHud;
   private readonly procedural = new ProceduralCosmeticEngine();
+  private filterBundle: ContentFilterBundle = {
+    cosmeticSelectors: [],
+    cosmeticExceptions: [],
+    proceduralRules: [],
+    scriptlets: []
+  };
   private channelWhitelisted = false;
   private wasInAdState = false;
   private savedMuteState = false;
   private savedPlaybackRate = 1;
   private lastAdCountedAt = 0;
-  private lastCosmeticRaw = '';
 
   constructor(settings: ExtensionSettings, hud: ShadowHud) {
     this.settings = settings;
     this.hud = hud;
+  }
+
+  public setContentFilterBundle(bundle: ContentFilterBundle): void {
+    this.filterBundle = bundle;
+    this.procedural.setUserRules(bundle.proceduralRules);
+    this.syncCustomCosmeticStylesheet();
+    this.tick();
   }
 
   public start(): void {
@@ -70,43 +82,33 @@ export class AdGuardEngine {
 
     if (!this.settings.enabled || !this.settings.adGuardEnabled || this.channelWhitelisted) {
       if (existing) existing.remove();
-      this.lastCosmeticRaw = '';
       return;
     }
 
-    const raw = this.settings.network.rawFilterRules ?? '';
-    if (raw === this.lastCosmeticRaw && existing) return;
-    this.lastCosmeticRaw = raw;
+    const exceptionSet = new Set(this.filterBundle.cosmeticExceptions);
+    const validSelectors: string[] = [];
 
-    const selectors: string[] = [];
-    const lines = raw.split(/\r?\n/);
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('!') || trimmed.includes('#@#')) continue;
-      const match = trimmed.match(/^(?:(?:www\.|m\.)?youtube\.com)?##(.+)$/);
-      if (!match?.[1]) continue;
-      const selector = match[1].trim();
-      if (!selector || selector.includes('+js(') || selector.includes(':has-text(')) continue;
+    for (const selector of this.filterBundle.cosmeticSelectors) {
+      if (exceptionSet.has(selector)) continue;
       try {
         if (typeof CSS !== 'undefined' && CSS.supports(`selector(${selector})`)) {
-          selectors.push(selector);
+          validSelectors.push(selector);
         } else {
           document.querySelector(selector);
-          selectors.push(selector);
+          validSelectors.push(selector);
         }
       } catch {
       }
     }
 
-    if (selectors.length === 0) {
+    if (validSelectors.length === 0) {
       if (existing) existing.remove();
       return;
     }
 
     const styleEl = existing ?? document.createElement('style');
     styleEl.id = styleId;
-    styleEl.textContent = `${selectors.join(',\n')} { display: none !important; visibility: hidden !important; }`;
+    styleEl.textContent = `${validSelectors.join(',\n')} { display: none !important; visibility: hidden !important; }`;
     if (!existing) {
       (document.head || document.documentElement).appendChild(styleEl);
     }
