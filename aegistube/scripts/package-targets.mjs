@@ -52,12 +52,7 @@ async function buildTargets() {
       'tabs',
       'webRequest',
       'webRequestBlocking',
-      '*://*.youtube.com/*',
-      '*://*.youtube-nocookie.com/*',
-      '*://*.googlevideo.com/*',
-      '*://doubleclick.net/*',
-      '*://*.googlesyndication.com/*',
-      '*://sponsor.ajay.app/*'
+      '<all_urls>'
     ],
     background: {
       scripts: ['background.js'],
@@ -71,12 +66,13 @@ async function buildTargets() {
       page: baseManifest.options_page,
       open_in_tab: true
     },
+    web_accessible_resources: ['main-world.js'],
     content_scripts: [
       {
         matches: ['*://*.youtube.com/*'],
         js: ['content.js'],
         css: ['content.css'],
-        run_at: 'document_idle'
+        run_at: 'document_start'
       }
     ],
     browser_specific_settings: {

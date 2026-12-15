@@ -3,6 +3,8 @@ import { MainWorldConfigPayload } from '@/shared/types';
 import { MediaController } from './media-controller';
 import { NetworkInterceptor } from './network-interceptor';
 
+document.documentElement.dataset.aegisMainWorld = '1';
+
 const interceptor = new NetworkInterceptor();
 const mediaController = new MediaController();
 

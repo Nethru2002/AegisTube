@@ -2,7 +2,11 @@ import { BRIDGE_CHANNELS } from '@/shared/constants';
 import { MainWorldConfigPayload } from '@/shared/types';
 import { pruneYouTubePayload } from './json-pruner';
 import { ScriptletRunner } from './scriptlet-runner';
-import { stripDashManifest, stripHlsManifest } from './ssai-stream-stripper';
+import {
+  parseIsoBmffEmsgCues,
+  stripDashManifest,
+  stripHlsManifest
+} from './ssai-stream-stripper';
 
 const TARGET_API_PATHS = [
   '/youtubei/v1/player',
@@ -25,6 +29,7 @@ export class NetworkInterceptor {
   };
 
   private readonly xhrUrls = new WeakMap<XMLHttpRequest, string>();
+  private readonly seenCueIds = new Set<number>();
   private readonly scriptletRunner = new ScriptletRunner();
   private initialized = false;
 
@@ -45,6 +50,7 @@ export class NetworkInterceptor {
     this.installFetchInterceptor();
     this.installXhrInterceptor();
     this.installJsonParseInterceptor();
+    this.installMediaSourceInspector();
   }
 
   private shouldPrune(): boolean {
@@ -125,6 +131,43 @@ export class NetworkInterceptor {
         detail: { channelId, channelName }
       })
     );
+  }
+
+  private installMediaSourceInspector(): void {
+    if (typeof SourceBuffer === 'undefined' || !SourceBuffer.prototype.appendBuffer) {
+      return;
+    }
+
+    const origAppend = SourceBuffer.prototype.appendBuffer;
+    const self = this;
+
+    SourceBuffer.prototype.appendBuffer = function (
+      this: SourceBuffer,
+      data: BufferSource
+    ): void {
+      if (self.shouldStripSsai()) {
+        try {
+          const cues = parseIsoBmffEmsgCues(data);
+          for (const cue of cues) {
+            if (!self.seenCueIds.has(cue.id)) {
+              self.seenCueIds.add(cue.id);
+              self.emitTelemetry(1);
+              window.dispatchEvent(
+                new CustomEvent(BRIDGE_CHANNELS.TELEMETRY_EVENT, {
+                  detail: {
+                    type: 'SSAI_CUE_DETECTED',
+                    count: 1,
+                    durationSeconds: cue.durationSeconds
+                  }
+                })
+              );
+            }
+          }
+        } catch {
+        }
+      }
+      origAppend.call(this, data);
+    };
   }
 
   private installGlobalPropertyTrap(propName: string): void {

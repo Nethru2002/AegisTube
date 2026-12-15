@@ -1,3 +1,10 @@
+export interface SsaiBinaryCue {
+  schemeIdUri: string;
+  value: string;
+  durationSeconds: number;
+  id: number;
+}
+
 const AD_SEGMENT_MARKERS = [
   '&oad=',
   '?oad=',
@@ -10,6 +17,107 @@ const AD_SEGMENT_MARKERS = [
 
 const AD_DATERANGE_PATTERN = /(?:SCTE35-OUT|com\.apple\.hls\.interstitial|X-ASSET-URI=.*ad)/i;
 const AD_PERIOD_PATTERN = /(?:preroll|midroll|postroll|scte35|doubleclick|pagead|[?&]oad=|\/ad[_-])/i;
+const AD_EMSG_PATTERN = /(?:scte35|ad|interstitial|splice|midroll|preroll)/i;
+
+function readCString(
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): { text: string; nextOffset: number } | null {
+  let cursor = start;
+  while (cursor < end && bytes[cursor] !== 0) {
+    cursor += 1;
+  }
+  if (cursor >= end) return null;
+  const text = new TextDecoder().decode(bytes.subarray(start, cursor));
+  return { text, nextOffset: cursor + 1 };
+}
+
+export function parseIsoBmffEmsgCues(
+  input: ArrayBufferLike | ArrayBufferView
+): SsaiBinaryCue[] {
+  const bytes = ArrayBuffer.isView(input)
+    ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+    : new Uint8Array(input);
+
+  if (bytes.byteLength < 16) return [];
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const cues: SsaiBinaryCue[] = [];
+  let offset = 0;
+
+  while (offset + 8 <= bytes.byteLength) {
+    let boxSize = view.getUint32(offset, false);
+    const boxType = String.fromCharCode(
+      bytes[offset + 4],
+      bytes[offset + 5],
+      bytes[offset + 6],
+      bytes[offset + 7]
+    );
+
+    let headerSize = 8;
+    if (boxSize === 1) {
+      if (offset + 16 > bytes.byteLength) break;
+      const high = view.getUint32(offset + 8, false);
+      const low = view.getUint32(offset + 12, false);
+      boxSize = high * 4294967296 + low;
+      headerSize = 16;
+    } else if (boxSize === 0) {
+      boxSize = bytes.byteLength - offset;
+    }
+
+    if (boxSize < headerSize || offset + boxSize > bytes.byteLength) {
+      break;
+    }
+
+    if (boxType === 'emsg' && offset + headerSize + 4 <= offset + boxSize) {
+      const boxEnd = offset + boxSize;
+      const version = bytes[offset + headerSize];
+      let cursor = offset + headerSize + 4;
+
+      if (version === 0) {
+        const schemeRes = readCString(bytes, cursor, boxEnd);
+        if (schemeRes) {
+          const valRes = readCString(bytes, schemeRes.nextOffset, boxEnd);
+          if (valRes && valRes.nextOffset + 16 <= boxEnd) {
+            const timescale = view.getUint32(valRes.nextOffset, false) || 1;
+            const duration = view.getUint32(valRes.nextOffset + 8, false);
+            const id = view.getUint32(valRes.nextOffset + 12, false);
+            if (AD_EMSG_PATTERN.test(schemeRes.text) || AD_EMSG_PATTERN.test(valRes.text)) {
+              cues.push({
+                schemeIdUri: schemeRes.text,
+                value: valRes.text,
+                durationSeconds: duration / timescale,
+                id
+              });
+            }
+          }
+        }
+      } else if (version === 1 && cursor + 20 <= boxEnd) {
+        const timescale = view.getUint32(cursor, false) || 1;
+        const duration = view.getUint32(cursor + 12, false);
+        const id = view.getUint32(cursor + 16, false);
+        const schemeRes = readCString(bytes, cursor + 20, boxEnd);
+        if (schemeRes) {
+          const valRes = readCString(bytes, schemeRes.nextOffset, boxEnd);
+          const valueText = valRes?.text ?? '';
+          if (AD_EMSG_PATTERN.test(schemeRes.text) || AD_EMSG_PATTERN.test(valueText)) {
+            cues.push({
+              schemeIdUri: schemeRes.text,
+              value: valueText,
+              durationSeconds: duration / timescale,
+              id
+            });
+          }
+        }
+      }
+    }
+
+    offset += boxSize;
+  }
+
+  return cues;
+}
 
 export function stripHlsManifest(raw: string): { text: string; strippedSegments: number } {
   if (!raw.includes('#EXTM3U')) {

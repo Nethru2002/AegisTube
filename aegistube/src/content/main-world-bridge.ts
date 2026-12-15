@@ -14,6 +14,7 @@ export interface PlayerBlockedEvent {
 interface TelemetryEventDetail {
   type: string;
   count?: number;
+  durationSeconds?: number;
 }
 
 export class MainWorldBridge {
@@ -28,6 +29,7 @@ export class MainWorldBridge {
     onChannelDetected?: (meta: ChannelMetadataEvent) => void,
     onPlayerBlocked?: (evt: PlayerBlockedEvent) => void
   ): void {
+    this.ensureMainWorldLoaded();
     this.onChannelDetected = onChannelDetected;
     this.onPlayerBlocked = onPlayerBlocked;
     this.syncConfig(settings, channelWhitelisted);
@@ -42,6 +44,12 @@ export class MainWorldBridge {
           type: 'RECORD_AD_BLOCKED',
           count: Math.max(1, detail.count ?? 1),
           estimatedSeconds: 15
+        });
+      } else if (detail?.type === 'SSAI_CUE_DETECTED') {
+        void chrome.runtime.sendMessage({
+          type: 'RECORD_AD_BLOCKED',
+          count: 1,
+          estimatedSeconds: Math.max(5, Math.round(detail.durationSeconds ?? 15))
         });
       }
     });
@@ -61,7 +69,11 @@ export class MainWorldBridge {
     });
   }
 
-  public setScriptlets(scriptlets: ScriptletRule[], settings: ExtensionSettings, channelWhitelisted: boolean): void {
+  public setScriptlets(
+    scriptlets: ScriptletRule[],
+    settings: ExtensionSettings,
+    channelWhitelisted: boolean
+  ): void {
     this.activeScriptlets = scriptlets;
     this.syncConfig(settings, channelWhitelisted);
   }
@@ -83,5 +95,22 @@ export class MainWorldBridge {
         detail: payload
       })
     );
+  }
+
+  private ensureMainWorldLoaded(): void {
+    if (document.documentElement.dataset.aegisMainWorld === '1') {
+      return;
+    }
+    if (document.getElementById('aegistube-mv2-main-world')) {
+      return;
+    }
+
+    try {
+      const script = document.createElement('script');
+      script.id = 'aegistube-mv2-main-world';
+      script.src = chrome.runtime.getURL('main-world.js');
+      (document.head || document.documentElement).appendChild(script);
+    } catch {
+    }
   }
 }
