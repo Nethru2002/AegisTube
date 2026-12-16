@@ -35,6 +35,13 @@ jobs:
         env:
           AEGISTUBE_RELEASE_BASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download
 
+      - name: Sign Firefox XPIs via Mozilla AMO (If Secrets Configured)
+        run: npm run sign:firefox
+        working-directory: ./aegistube
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+
       - name: Run Unit Test Suite
         run: npm run test:unit
         working-directory: ./aegistube
