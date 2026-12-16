@@ -9,7 +9,27 @@ const firefoxMv3Dir = resolve(artifactsDir, 'firefox-mv3');
 const firefoxMv2Dir = resolve(artifactsDir, 'firefox-mv2');
 const safariDir = resolve(artifactsDir, 'safari-web-extension');
 
+async function loadReleaseConfig() {
+  const defaults = {
+    releaseBaseUrl: '',
+    enableFirefoxUpdateUrl: false
+  };
+  try {
+    const raw = await readFile(resolve(rootDir, 'release.config.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      releaseBaseUrl: String(
+        process.env.AEGISTUBE_RELEASE_BASE_URL || parsed.releaseBaseUrl || ''
+      ).replace(/\/+$/, ''),
+      enableFirefoxUpdateUrl: Boolean(parsed.enableFirefoxUpdateUrl)
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 async function buildTargets() {
+  const releaseConfig = await loadReleaseConfig();
   await rm(artifactsDir, { recursive: true, force: true });
   await Promise.all([
     mkdir(chromeMv3Dir, { recursive: true }),
@@ -28,6 +48,11 @@ async function buildTargets() {
   const manifestRaw = await readFile(resolve(distDir, 'manifest.json'), 'utf8');
   const baseManifest = JSON.parse(manifestRaw);
 
+  const firefoxUpdateUrl =
+    releaseConfig.enableFirefoxUpdateUrl && releaseConfig.releaseBaseUrl
+      ? `${releaseConfig.releaseBaseUrl}/updates.json`
+      : undefined;
+
   const firefoxMv3 = structuredClone(baseManifest);
   firefoxMv3.background = {
     scripts: ['background.js']
@@ -35,7 +60,8 @@ async function buildTargets() {
   firefoxMv3.browser_specific_settings = {
     gecko: {
       id: 'aegistube@aegistube.dev',
-      strict_min_version: '128.0'
+      strict_min_version: '128.0',
+      ...(firefoxUpdateUrl ? { update_url: firefoxUpdateUrl } : {})
     }
   };
 
@@ -78,7 +104,8 @@ async function buildTargets() {
     browser_specific_settings: {
       gecko: {
         id: 'aegistube-mv2@aegistube.dev',
-        strict_min_version: '115.0'
+        strict_min_version: '115.0',
+        ...(firefoxUpdateUrl ? { update_url: firefoxUpdateUrl } : {})
       }
     }
   };

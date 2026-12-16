@@ -6,12 +6,15 @@ dist/
 build/
 out/
 build-artifacts/
+release/
+keys/
 target/
 sync-server/dist/
 sync-server/data/
 data/
 test-results/
 playwright-report/
+web-ext-artifacts/
 
 .env
 .env.local

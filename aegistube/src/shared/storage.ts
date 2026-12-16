@@ -1,6 +1,10 @@
 import { DEFAULT_SETTINGS, DEFAULT_STATS, STORAGE_KEYS } from './constants';
 import { ExtensionSettings, TelemetryStats } from './types';
 
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
 function normalizeEqBands(
   rawBands: unknown
 ): [number, number, number, number, number] {
@@ -16,61 +20,71 @@ function normalizeEqBands(
   return [0, 0, 0, 0, 0];
 }
 
-function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSettings {
-  if (!raw) return structuredClone(DEFAULT_SETTINGS);
-  const mergedAudio = {
-    ...DEFAULT_SETTINGS.audio,
-    ...(raw.audio ?? {})
-  };
-  mergedAudio.eqBands = normalizeEqBands(mergedAudio.eqBands);
-
-  const mergedNetwork = {
-    ...DEFAULT_SETTINGS.network,
-    ...(raw.network ?? {})
-  };
-  if (!Array.isArray(mergedNetwork.subscriptions)) {
-    mergedNetwork.subscriptions = [];
+export function mergeSettings(
+  raw: Partial<ExtensionSettings> | undefined
+): ExtensionSettings {
+  if (!isPlainObject(raw)) {
+    return structuredClone(DEFAULT_SETTINGS);
   }
+
+  const rawAudio: Record<string, unknown> = isPlainObject(raw.audio) ? raw.audio : {};
+  const mergedAudio: ExtensionSettings['audio'] = {
+    ...DEFAULT_SETTINGS.audio,
+    ...(rawAudio as Partial<ExtensionSettings['audio']>),
+    eqBands: normalizeEqBands(rawAudio.eqBands)
+  };
+
+  const rawNetwork: Record<string, unknown> = isPlainObject(raw.network) ? raw.network : {};
+  const mergedNetwork: ExtensionSettings['network'] = {
+    ...DEFAULT_SETTINGS.network,
+    ...(rawNetwork as Partial<ExtensionSettings['network']>),
+    customBlockedDomains: Array.isArray(rawNetwork.customBlockedDomains)
+      ? rawNetwork.customBlockedDomains.filter((d: unknown): d is string => typeof d === 'string')
+      : [],
+    subscriptions: Array.isArray(rawNetwork.subscriptions)
+      ? (rawNetwork.subscriptions as ExtensionSettings['network']['subscriptions'])
+      : []
+  };
 
   return {
     ...DEFAULT_SETTINGS,
     ...raw,
-    whitelistedChannels: {
-      ...(raw.whitelistedChannels ?? {})
-    },
+    whitelistedChannels: isPlainObject(raw.whitelistedChannels)
+      ? (raw.whitelistedChannels as ExtensionSettings['whitelistedChannels'])
+      : {},
     enabledCategories: {
       ...DEFAULT_SETTINGS.enabledCategories,
-      ...(raw.enabledCategories ?? {})
+      ...(isPlainObject(raw.enabledCategories) ? raw.enabledCategories : {})
     },
     distraction: {
       ...DEFAULT_SETTINGS.distraction,
-      ...(raw.distraction ?? {})
+      ...(isPlainObject(raw.distraction) ? raw.distraction : {})
     },
     audio: mergedAudio,
     media: {
       ...DEFAULT_SETTINGS.media,
-      ...(raw.media ?? {})
+      ...(isPlainObject(raw.media) ? raw.media : {})
     },
     network: mergedNetwork,
     fallback: {
       ...DEFAULT_SETTINGS.fallback,
-      ...(raw.fallback ?? {})
+      ...(isPlainObject(raw.fallback) ? raw.fallback : {})
     },
     sync: {
       ...DEFAULT_SETTINGS.sync,
-      ...(raw.sync ?? {})
+      ...(isPlainObject(raw.sync) ? raw.sync : {})
     }
   };
 }
 
-function mergeStats(raw: Partial<TelemetryStats> | undefined): TelemetryStats {
-  if (!raw) return structuredClone(DEFAULT_STATS);
+export function mergeStats(raw: Partial<TelemetryStats> | undefined): TelemetryStats {
+  if (!isPlainObject(raw)) return structuredClone(DEFAULT_STATS);
   return {
     ...DEFAULT_STATS,
     ...raw,
     categoryCounts: {
       ...DEFAULT_STATS.categoryCounts,
-      ...(raw.categoryCounts ?? {})
+      ...(isPlainObject(raw.categoryCounts) ? raw.categoryCounts : {})
     },
     dailyHistory: Array.isArray(raw.dailyHistory) ? raw.dailyHistory : []
   };

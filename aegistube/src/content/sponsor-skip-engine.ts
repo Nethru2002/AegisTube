@@ -194,7 +194,12 @@ export class SponsorSkipEngine {
     }
 
     const player = document.querySelector<HTMLElement>('#movie_player');
-    if (player?.classList.contains('ad-showing')) {
+    const isSsaiAdActive = document.documentElement.dataset.aegisSsaiAdActive === '1';
+    if (
+      player?.classList.contains('ad-showing') ||
+      player?.classList.contains('ad-interrupting') ||
+      isSsaiAdActive
+    ) {
       return;
     }
 

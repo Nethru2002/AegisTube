@@ -97,7 +97,7 @@ export class MainWorldBridge {
     );
   }
 
-  private ensureMainWorldLoaded(): void {
+  public ensureMainWorldLoaded(): void {
     if (document.documentElement.dataset.aegisMainWorld === '1') {
       return;
     }

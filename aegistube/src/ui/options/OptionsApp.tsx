@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { CATEGORY_META, EQ_FREQUENCIES } from '@/shared/constants';
 import { t } from '@/shared/i18n';
+import { mergeSettings } from '@/shared/storage';
 import {
   ChannelProfile,
   CodecPreference,
@@ -74,6 +75,26 @@ function generateRandomSyncId(): string {
   crypto.getRandomValues(bytes);
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `aegis-${hex}`;
+}
+
+async function requestOptionalHostPermissions(rawUrls: string[]): Promise<void> {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.permissions?.request) return;
+    const originSet = new Set<string>();
+    for (const rawUrl of rawUrls) {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          originSet.add(`${parsed.origin}/*`);
+        }
+      } catch {
+      }
+    }
+    const origins = Array.from(originSet);
+    if (origins.length === 0) return;
+    await chrome.permissions.request({ origins });
+  } catch {
+  }
 }
 
 export function OptionsApp() {
@@ -163,7 +184,7 @@ export function OptionsApp() {
   const handleAddDomain = () => {
     const clean = domainInput.trim().toLowerCase();
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(clean)) {
-      notify('Enter a valid domain such as ads.example.com', true);
+      notify(t('msgInvalidDomain', 'Enter a valid domain such as ads.example.com'), true);
       return;
     }
     if (settings.network.customBlockedDomains.includes(clean)) {
@@ -175,7 +196,7 @@ export function OptionsApp() {
       return draft;
     });
     setDomainInput('');
-    notify(`Added ${clean} to dynamic ruleset`);
+    notify(t('msgDomainAdded', 'Added $1 to dynamic ruleset', [clean]));
   };
 
   const handleCompileAndSaveFilters = async () => {
@@ -190,7 +211,11 @@ export function OptionsApp() {
         return draft;
       });
       notify(
-        `Compiled ${compiled.networkBlockRules} block, ${compiled.networkAllowRules} allow, ${compiled.cosmeticRules} cosmetic, ${compiled.proceduralRules} procedural, and ${compiled.scriptletRules} scriptlet rules`
+        `${t('diagBlock', 'Block: $1', [String(compiled.networkBlockRules)])} | ${t(
+          'diagAllow',
+          'Allow: $1',
+          [String(compiled.networkAllowRules)]
+        )} | ${t('diagCosmetic', 'Cosmetic: $1', [String(compiled.cosmeticRules)])}`
       );
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Failed to compile filter list', true);
@@ -202,25 +227,31 @@ export function OptionsApp() {
     try {
       const parsed = new URL(cleanUrl);
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        notify('Subscription URL must use http or https', true);
+        notify(t('msgInvalidSubUrl', 'Enter a valid http/https subscription URL'), true);
         return;
       }
     } catch {
-      notify('Enter a valid subscription URL', true);
+      notify(t('msgInvalidSubUrl', 'Enter a valid http/https subscription URL'), true);
       return;
     }
 
+    await requestOptionalHostPermissions([cleanUrl]);
     await addSubscription(subNameInput.trim(), cleanUrl);
     setSubNameInput('');
     setSubUrlInput('');
-    notify('Added filter subscription. Click Sync All Lists to fetch rules.');
+    notify(t('msgSubAdded', 'Added filter subscription. Click Sync All Lists to fetch rules.'));
   };
 
   const handleRefreshSubscriptions = async () => {
     setIsRefreshingSubs(true);
     try {
+      const enabledUrls = settings.network.subscriptions
+        .filter((s) => s.enabled)
+        .map((s) => s.url);
+      await requestOptionalHostPermissions(enabledUrls);
       const updated = await refreshSubscriptions();
-      notify(`Updated ${updated.filter((s) => s.enabled).length} active subscription(s)`);
+      const activeCount = String(updated.filter((s) => s.enabled).length);
+      notify(t('msgSubRefreshed', 'Updated $1 active subscription(s)', [activeCount]));
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Failed to refresh subscriptions', true);
     } finally {
@@ -231,7 +262,10 @@ export function OptionsApp() {
   const handleAddChannel = () => {
     const rawId = channelIdInput.trim();
     if (!rawId || (!rawId.startsWith('UC') && !rawId.startsWith('@'))) {
-      notify('Enter a valid Channel ID (UC...) or handle (@username)', true);
+      notify(
+        t('msgInvalidChannel', 'Enter a valid Channel ID (UC...) or handle (@username)'),
+        true
+      );
       return;
     }
     const normalizedId = rawId.startsWith('@') ? rawId.toLowerCase() : rawId;
@@ -244,36 +278,41 @@ export function OptionsApp() {
     void updateChannelProfile(profile);
     setChannelIdInput('');
     setChannelNameInput('');
-    notify(`Added channel rule for ${profile.channelName}`);
+    notify(t('msgChannelAdded', 'Added channel rule for $1', [profile.channelName]));
   };
 
   const handleSaveUserId = () => {
     const trimmed = userIdDraft.trim();
     if (trimmed.length < 30) {
-      notify('SponsorBlock UserID must be at least 30 characters long', true);
+      notify(
+        t('msgUserIdShort', 'SponsorBlock UserID must be at least 30 characters long'),
+        true
+      );
       return;
     }
     void updateSettings((draft) => {
       draft.sponsorBlockUserId = trimmed;
       return draft;
     });
-    notify('SponsorBlock contributor UserID updated');
+    notify(t('msgUserIdSaved', 'SponsorBlock contributor UserID updated'));
   };
 
   const handleCopyUserId = async () => {
     if (!settings.sponsorBlockUserId) return;
     await navigator.clipboard.writeText(settings.sponsorBlockUserId);
-    notify('Private UserID copied to clipboard');
+    notify(t('msgUserIdCopied', 'Private UserID copied to clipboard'));
   };
 
   const handleSaveSyncConfig = async () => {
+    const targetUrl = syncServerDraft.trim() || 'http://localhost:8080';
+    await requestOptionalHostPermissions([targetUrl]);
     await updateSettings((draft) => {
-      draft.sync.serverUrl = syncServerDraft.trim() || 'http://localhost:8080';
+      draft.sync.serverUrl = targetUrl;
       draft.sync.syncId = syncIdDraft.trim();
       draft.sync.passphrase = syncPassphraseDraft;
       return draft;
     });
-    notify('Sync credentials saved locally');
+    notify(t('msgSyncSaved', 'Sync credentials saved locally'));
   };
 
   const handlePushSync = async () => {
@@ -281,7 +320,7 @@ export function OptionsApp() {
     try {
       await handleSaveSyncConfig();
       await pushE2eeSync();
-      notify('Encrypted profile pushed to sync server');
+      notify(t('msgSyncPushed', 'Encrypted profile pushed to sync server'));
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Sync push failed', true);
     } finally {
@@ -294,7 +333,7 @@ export function OptionsApp() {
     try {
       await handleSaveSyncConfig();
       await pullE2eeSync();
-      notify('Encrypted profile pulled and decrypted successfully');
+      notify(t('msgSyncPulled', 'Encrypted profile pulled and decrypted successfully'));
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Sync pull failed', true);
     } finally {
@@ -317,11 +356,16 @@ export function OptionsApp() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as ExtensionSettings;
-        void updateSettings(() => parsed);
-        notify('Configuration imported successfully');
+        const parsed = JSON.parse(String(reader.result)) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          notify(t('msgInvalidJson', 'Invalid JSON configuration file'), true);
+          return;
+        }
+        const normalized = mergeSettings(parsed as Partial<ExtensionSettings>);
+        void updateSettings(() => normalized);
+        notify(t('msgConfigImported', 'Configuration imported successfully'));
       } catch {
-        notify('Invalid JSON configuration file', true);
+        notify(t('msgInvalidJson', 'Invalid JSON configuration file'), true);
       }
     };
     reader.readAsText(file);
@@ -495,7 +539,7 @@ export function OptionsApp() {
                     type="button"
                     onClick={() => {
                       void clearCache();
-                      notify('SponsorBlock cache purged');
+                      notify(t('msgCachePurged', 'SponsorBlock cache purged'));
                     }}
                     className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium hover:bg-slate-700"
                   >
@@ -506,7 +550,7 @@ export function OptionsApp() {
                     type="button"
                     onClick={() => {
                       void resetStats();
-                      notify('Telemetry counters reset');
+                      notify(t('msgStatsReset', 'Telemetry counters reset'));
                     }}
                     className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/70"
                   >
@@ -521,8 +565,11 @@ export function OptionsApp() {
               <div className="space-y-5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ToggleSwitch
-                    label="Timeline Segment Markers"
-                    description="Render color-coded markers on YouTube seek bar"
+                    label={t('sbTimelineMarkersLabel', 'Timeline Segment Markers')}
+                    description={t(
+                      'sbTimelineMarkersDesc',
+                      'Render color-coded markers on YouTube seek bar'
+                    )}
                     checked={settings.showTimelineMarkers}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -532,8 +579,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="Skip Toast Notifications"
-                    description="Show Shadow DOM notification with Undo & Vote triggers"
+                    label={t('sbSkipToastsLabel', 'Skip Toast Notifications')}
+                    description={t(
+                      'sbSkipToastsDesc',
+                      'Show Shadow DOM notification with Undo & Vote triggers'
+                    )}
                     checked={settings.showToastNotifications}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -547,11 +597,13 @@ export function OptionsApp() {
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                     <KeyRound className="h-4 w-4 text-sky-400" />
-                    SponsorBlock Contributor Identity (Private UserID)
+                    {t('sbIdentityTitle', 'SponsorBlock Contributor Identity (Private UserID)')}
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Used when submitting or voting on segments. Keep this secret to preserve your
-                    contributor reputation across devices.
+                    {t(
+                      'sbIdentityDesc',
+                      'Used when submitting or voting on segments. Keep this secret to preserve your contributor reputation across devices.'
+                    )}
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -566,7 +618,6 @@ export function OptionsApp() {
                         type="button"
                         onClick={() => setShowUserId(!showUserId)}
                         className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-200"
-                        title={showUserId ? 'Hide UserID' : 'Reveal UserID'}
                       >
                         {showUserId ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
@@ -577,31 +628,31 @@ export function OptionsApp() {
                       className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      Copy
+                      {t('btnCopy', 'Copy')}
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveUserId}
                       className="rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
                     >
-                      Save ID
+                      {t('btnSaveId', 'Save ID')}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         void regenerateSponsorUserId();
-                        notify('Generated new cryptographic SponsorBlock UserID');
+                        notify(t('msgUserIdRegen', 'Generated new cryptographic SponsorBlock UserID'));
                       }}
                       className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      Regenerate
+                      {t('btnRegenerate', 'Regenerate')}
                     </button>
                   </div>
                 </div>
 
                 <h3 className="pt-1 text-sm font-semibold text-slate-200">
-                  Active Segment Categories
+                  {t('sbActiveCategories', 'Active Segment Categories')}
                 </h3>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {(Object.keys(CATEGORY_META) as SponsorCategory[]).map((cat) => {
@@ -631,25 +682,27 @@ export function OptionsApp() {
               <div className="space-y-5">
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <h2 className="text-sm font-semibold text-slate-200">
-                    Add Channel Exception / Override
+                    {t('chAddTitle', 'Add Channel Exception / Override')}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Support specific creators by allowing ads or setting custom playback defaults.
-                    You can also whitelist directly from the popup while watching any video.
+                    {t(
+                      'chAddDesc',
+                      'Support specific creators by allowing ads or setting custom playback defaults. You can also whitelist directly from the popup while watching any video.'
+                    )}
                   </p>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
                     <input
                       type="text"
                       value={channelIdInput}
                       onChange={(e) => setChannelIdInput(e.target.value)}
-                      placeholder="Channel ID (UC...) or @handle"
+                      placeholder={t('chPlaceholderId', 'Channel ID (UC...) or @handle')}
                       className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                     />
                     <input
                       type="text"
                       value={channelNameInput}
                       onChange={(e) => setChannelNameInput(e.target.value)}
-                      placeholder="Display Name (optional)"
+                      placeholder={t('chPlaceholderName', 'Display Name (optional)')}
                       className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                     />
                     <button
@@ -657,19 +710,21 @@ export function OptionsApp() {
                       onClick={handleAddChannel}
                       className="rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400"
                     >
-                      Add Channel
+                      {t('btnAddChannel', 'Add Channel')}
                     </button>
                   </div>
                 </div>
 
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-semibold text-slate-200">
-                    Configured Channels ({channelProfiles.length})
+                    {t('chConfiguredCount', 'Configured Channels ($1)', [
+                      String(channelProfiles.length)
+                    ])}
                   </h3>
 
                   {channelProfiles.length === 0 ? (
                     <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 py-8 text-center text-sm text-slate-500">
-                      No channels whitelisted yet.
+                      {t('chEmpty', 'No channels whitelisted yet.')}
                     </div>
                   ) : (
                     channelProfiles.map((profile) => (
@@ -699,7 +754,7 @@ export function OptionsApp() {
                               }
                               className="accent-sky-500"
                             />
-                            Allow Ads
+                            {t('chAllowAds', 'Allow Ads')}
                           </label>
 
                           <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-300">
@@ -714,7 +769,7 @@ export function OptionsApp() {
                               }
                               className="accent-sky-500"
                             />
-                            Disable SponsorBlock
+                            {t('chDisableSb', 'Disable SponsorBlock')}
                           </label>
 
                           <select
@@ -728,7 +783,7 @@ export function OptionsApp() {
                             }}
                             className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
                           >
-                            <option value="">Speed: Default</option>
+                            <option value="">{t('chSpeedDefault', 'Speed: Default')}</option>
                             <option value="1">1.0x</option>
                             <option value="1.25">1.25x</option>
                             <option value="1.5">1.5x</option>
@@ -740,7 +795,7 @@ export function OptionsApp() {
                             type="button"
                             onClick={() => void removeChannelProfile(profile.channelId)}
                             className="rounded-lg border border-rose-500/30 bg-rose-950/30 p-1.5 text-rose-300 hover:bg-rose-950/60"
-                            title="Remove channel rule"
+                            title={t('chRemoveTitle', 'Remove channel rule')}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -757,10 +812,10 @@ export function OptionsApp() {
                 <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="text-xs font-semibold text-slate-200">
-                      Preferred Video Quality
+                      {t('mediaQualityTitle', 'Preferred Video Quality')}
                     </span>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      Automatically locks resolution when a video loads
+                      {t('mediaQualityDesc', 'Automatically locks resolution when a video loads')}
                     </p>
                     <select
                       value={settings.media.preferredQuality}
@@ -772,24 +827,29 @@ export function OptionsApp() {
                       }
                       className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
                     >
-                      <option value="auto">YouTube Auto</option>
-                      <option value="highres">Highest Available (8K / 4K)</option>
-                      <option value="hd2160">4K (2160p)</option>
-                      <option value="hd1440">1440p QHD</option>
-                      <option value="hd1080">1080p HD</option>
-                      <option value="hd720">720p HD</option>
-                      <option value="large">480p</option>
-                      <option value="medium">360p</option>
-                      <option value="small">240p</option>
+                      <option value="auto">{t('qualityAuto', 'YouTube Auto')}</option>
+                      <option value="highres">
+                        {t('qualityHighres', 'Highest Available (8K / 4K)')}
+                      </option>
+                      <option value="hd2160">{t('quality2160', '4K (2160p)')}</option>
+                      <option value="hd1440">{t('quality1440', '1440p QHD')}</option>
+                      <option value="hd1080">{t('quality1080', '1080p HD')}</option>
+                      <option value="hd720">{t('quality720', '720p HD')}</option>
+                      <option value="large">{t('quality480', '480p')}</option>
+                      <option value="medium">{t('quality360', '360p')}</option>
+                      <option value="small">{t('quality240', '240p')}</option>
                     </select>
                   </label>
 
                   <label className="block">
                     <span className="text-xs font-semibold text-slate-200">
-                      Video Codec Preference
+                      {t('mediaCodecTitle', 'Video Codec Preference')}
                     </span>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      Filter MediaSource codec negotiation at stream startup
+                      {t(
+                        'mediaCodecDesc',
+                        'Filter MediaSource codec negotiation at stream startup'
+                      )}
                     </p>
                     <select
                       value={settings.codecPreference}
@@ -801,10 +861,14 @@ export function OptionsApp() {
                       }
                       className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
                     >
-                      <option value="auto">Auto (Browser Default)</option>
-                      <option value="vp9">VP9 (Balanced 4K / Hardware Decode)</option>
-                      <option value="av1">AV1 (Modern High Efficiency)</option>
-                      <option value="h264">H.264 (Maximum Compatibility / Low CPU)</option>
+                      <option value="auto">{t('codecAuto', 'Auto (Browser Default)')}</option>
+                      <option value="vp9">
+                        {t('codecVp9', 'VP9 (Balanced 4K / Hardware Decode)')}
+                      </option>
+                      <option value="av1">{t('codecAv1', 'AV1 (Modern High Efficiency)')}</option>
+                      <option value="h264">
+                        {t('codecH264', 'H.264 (Maximum Compatibility / Low CPU)')}
+                      </option>
                     </select>
                   </label>
                 </div>
@@ -812,7 +876,9 @@ export function OptionsApp() {
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-200">
-                      Default Playback Speed ({settings.media.defaultPlaybackRate.toFixed(2)}x)
+                      {t('mediaSpeedLabel', 'Default Playback Speed ($1x)', [
+                        settings.media.defaultPlaybackRate.toFixed(2)
+                      ])}
                     </span>
                     <button
                       type="button"
@@ -824,7 +890,7 @@ export function OptionsApp() {
                       }
                       className="text-xs text-sky-400 hover:text-sky-300"
                     >
-                      Reset 1.0x
+                      {t('btnResetSpeed', 'Reset 1.0x')}
                     </button>
                   </div>
                   <input
@@ -845,8 +911,11 @@ export function OptionsApp() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ToggleSwitch
-                    label="Lock Playback Rate"
-                    description="Re-apply default speed whenever YouTube resets rate"
+                    label={t('mediaLockRateLabel', 'Lock Playback Rate')}
+                    description={t(
+                      'mediaLockRateDesc',
+                      'Re-apply default speed whenever YouTube resets rate'
+                    )}
                     checked={settings.media.lockPlaybackRate}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -856,8 +925,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="Shift + Wheel Speed Scrubbing"
-                    description="Hold Shift and scroll over the player to adjust speed by 0.1x"
+                    label={t('mediaWheelLabel', 'Shift + Wheel Speed Scrubbing')}
+                    description={t(
+                      'mediaWheelDesc',
+                      'Hold Shift and scroll over the player to adjust speed by 0.1x'
+                    )}
                     checked={settings.media.mouseWheelSpeedControl}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -867,8 +939,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="Prevent Background Tab Pause"
-                    description="Spoof visibilityState so playlists keep playing in background tabs"
+                    label={t('mediaBgPauseLabel', 'Prevent Background Tab Pause')}
+                    description={t(
+                      'mediaBgPauseDesc',
+                      'Spoof visibilityState so playlists keep playing in background tabs'
+                    )}
                     checked={settings.media.preventBackgroundPause}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -879,20 +954,25 @@ export function OptionsApp() {
                   />
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                     <ExternalLink className="h-4 w-4 text-sky-400" />
-                    Alternative Frontend Fallback (Invidious / Piped / Embed)
+                    {t('fbTitle', 'Alternative Frontend Fallback (Invidious / Piped / Embed)')}
                   </div>
                   <p className="text-xs text-slate-400">
-                    When YouTube blocks playback due to age-gates, region locks, or enforcement
-                    screens, open the video in an alternative frontend.
+                    {t(
+                      'fbDesc',
+                      'When YouTube blocks playback due to age-gates, region locks, or enforcement screens, open the video in an alternative frontend.'
+                    )}
                   </p>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <ToggleSwitch
-                      label="Enable Fallback Recovery"
-                      description="Offer fallback routing when playback is blocked"
+                      label={t('fbEnableLabel', 'Enable Fallback Recovery')}
+                      description={t(
+                        'fbEnableDesc',
+                        'Offer fallback routing when playback is blocked'
+                      )}
                       checked={settings.fallback.enabled}
                       onChange={(val) =>
                         void updateSettings((draft) => {
@@ -902,8 +982,11 @@ export function OptionsApp() {
                       }
                     />
                     <ToggleSwitch
-                      label="Auto-Redirect Immediately"
-                      description="Redirect automatically instead of showing confirmation toast"
+                      label={t('fbAutoRedirectLabel', 'Auto-Redirect Immediately')}
+                      description={t(
+                        'fbAutoRedirectDesc',
+                        'Redirect automatically instead of showing confirmation toast'
+                      )}
                       checked={settings.fallback.autoRedirectOnBlock}
                       disabled={!settings.fallback.enabled}
                       onChange={(val) =>
@@ -917,7 +1000,9 @@ export function OptionsApp() {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="text-xs font-semibold text-slate-300">Provider</span>
+                      <span className="text-xs font-semibold text-slate-300">
+                        {t('fbProviderLabel', 'Provider')}
+                      </span>
                       <select
                         value={settings.fallback.provider}
                         onChange={(e) => {
@@ -936,13 +1021,15 @@ export function OptionsApp() {
                       >
                         <option value="invidious">Invidious</option>
                         <option value="piped">Piped</option>
-                        <option value="nocookie">youtube-nocookie.com Embed</option>
+                        <option value="nocookie">
+                          {t('fbProviderNocookie', 'youtube-nocookie.com Embed')}
+                        </option>
                       </select>
                     </label>
 
                     <label className="block">
                       <span className="text-xs font-semibold text-slate-300">
-                        Instance URL
+                        {t('fbInstanceLabel', 'Instance URL')}
                       </span>
                       <input
                         type="url"
@@ -962,10 +1049,10 @@ export function OptionsApp() {
                 </div>
 
                 <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 px-4 py-3 text-xs text-slate-400">
-                  Player Hotkeys: <span className="font-mono text-slate-200">[</span> (-0.25x),{' '}
-                  <span className="font-mono text-slate-200">]</span> (+0.25x),{' '}
-                  <span className="font-mono text-slate-200">\</span> (Reset 1.0x), plus instant
-                  PNG frame capture & Picture-in-Picture icons inside the player bar.
+                  {t(
+                    'mediaHotkeysHint',
+                    'Player Hotkeys: [ (-0.25x), ] (+0.25x), \\ (Reset 1.0x), plus instant PNG frame capture & Picture-in-Picture icons inside the player bar.'
+                  )}
                 </div>
               </div>
             )}
@@ -974,8 +1061,11 @@ export function OptionsApp() {
               <div className="space-y-5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ToggleSwitch
-                    label="Core DeclarativeNetRequest Ruleset"
-                    description="Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints"
+                    label={t('netCoreRulesetLabel', 'Core DeclarativeNetRequest Ruleset')}
+                    description={t(
+                      'netCoreRulesetDesc',
+                      'Block DoubleClick, PageAd, PTracking, and ad telemetry endpoints'
+                    )}
                     checked={settings.network.coreRulesetEnabled}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -985,8 +1075,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="Main-World JSON Payload Pruner"
-                    description="Strip adPlacements, playerAds & enforcement dialogs before player init"
+                    label={t('netJsonPrunerLabel', 'Main-World JSON Payload Pruner')}
+                    description={t(
+                      'netJsonPrunerDesc',
+                      'Strip adPlacements, playerAds & enforcement dialogs before player init'
+                    )}
                     checked={settings.jsonPrunerEnabled}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -996,8 +1089,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="SSAI Manifest Stream Stripper"
-                    description="Strip HLS CUE-OUT / DATERANGE & DASH ad Periods from media manifests"
+                    label={t('netSsaiStripperLabel', 'SSAI Manifest Stream Stripper')}
+                    description={t(
+                      'netSsaiStripperDesc',
+                      'Strip HLS CUE-OUT / DATERANGE & DASH ad Periods from media manifests'
+                    )}
                     checked={settings.ssaiStripperEnabled}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -1007,8 +1103,11 @@ export function OptionsApp() {
                     }
                   />
                   <ToggleSwitch
-                    label="Procedural & Anti-Adblock Scanner"
-                    description="Execute :has-text(), :xpath(), and enforcement dialog neutralization"
+                    label={t('netProceduralLabel', 'Procedural & Anti-Adblock Scanner')}
+                    description={t(
+                      'netProceduralDesc',
+                      'Execute :has-text(), :xpath(), and enforcement dialog neutralization'
+                    )}
                     checked={settings.proceduralCosmeticsEnabled}
                     onChange={(val) =>
                       void updateSettings((draft) => {
@@ -1023,7 +1122,7 @@ export function OptionsApp() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                       <Globe className="h-4 w-4 text-sky-400" />
-                      Remote Filter-List Subscriptions
+                      {t('subTitle', 'Remote Filter-List Subscriptions')}
                     </div>
                     <button
                       type="button"
@@ -1034,12 +1133,14 @@ export function OptionsApp() {
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${isRefreshingSubs ? 'animate-spin' : ''}`}
                       />
-                      Sync All Lists
+                      {t('btnSyncAllLists', 'Sync All Lists')}
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Subscribe to external EasyList/uAssets-compatible filter URLs (stored in
-                    IndexedDB, auto-refreshed every 12 hours).
+                    {t(
+                      'subDesc',
+                      'Subscribe to external EasyList/uAssets-compatible filter URLs (stored in IndexedDB, auto-refreshed every 12 hours).'
+                    )}
                   </p>
 
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[180px_1fr_auto]">
@@ -1047,7 +1148,7 @@ export function OptionsApp() {
                       type="text"
                       value={subNameInput}
                       onChange={(e) => setSubNameInput(e.target.value)}
-                      placeholder="List Name"
+                      placeholder={t('subPlaceholderName', 'List Name')}
                       className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                     />
                     <input
@@ -1062,13 +1163,15 @@ export function OptionsApp() {
                       onClick={() => void handleAddSubscription()}
                       className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
                     >
-                      Add List
+                      {t('btnAddList', 'Add List')}
                     </button>
                   </div>
 
                   <div className="mt-3 space-y-2">
                     {settings.network.subscriptions.length === 0 ? (
-                      <span className="text-xs text-slate-500">No remote filter lists added.</span>
+                      <span className="text-xs text-slate-500">
+                        {t('subEmpty', 'No remote filter lists added.')}
+                      </span>
                     ) : (
                       settings.network.subscriptions.map((sub) => (
                         <div
@@ -1090,12 +1193,13 @@ export function OptionsApp() {
                             </div>
                           </label>
                           <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                            <span>{sub.ruleCount} rules</span>
+                            <span>
+                              {t('subRulesCount', '$1 rules', [String(sub.ruleCount)])}
+                            </span>
                             <button
                               type="button"
                               onClick={() => void removeSubscription(sub.id)}
                               className="text-slate-400 hover:text-rose-400"
-                              title="Remove subscription"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1108,10 +1212,13 @@ export function OptionsApp() {
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <h3 className="text-sm font-semibold text-slate-200">
-                    Dynamic Custom Domain Blocklist
+                    {t('domTitle', 'Dynamic Custom Domain Blocklist')}
                   </h3>
                   <p className="mt-1 text-xs text-slate-400">
-                    Compiled live into Chrome DeclarativeNetRequest dynamic rules for YouTube tabs.
+                    {t(
+                      'domDesc',
+                      'Compiled live into Chrome DeclarativeNetRequest dynamic rules for YouTube tabs.'
+                    )}
                   </p>
                   <div className="mt-3 flex gap-2">
                     <input
@@ -1119,7 +1226,7 @@ export function OptionsApp() {
                       value={domainInput}
                       onChange={(e) => setDomainInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleAddDomain()}
-                      placeholder="e.g. tracker.example.com"
+                      placeholder={t('domPlaceholder', 'e.g. tracker.example.com')}
                       className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                     />
                     <button
@@ -1127,13 +1234,15 @@ export function OptionsApp() {
                       onClick={handleAddDomain}
                       className="rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400"
                     >
-                      Add Rule
+                      {t('btnAddRule', 'Add Rule')}
                     </button>
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     {settings.network.customBlockedDomains.length === 0 ? (
-                      <span className="text-xs text-slate-500">No custom domains added.</span>
+                      <span className="text-xs text-slate-500">
+                        {t('domEmpty', 'No custom domains added.')}
+                      </span>
                     ) : (
                       settings.network.customBlockedDomains.map((domain) => (
                         <span
@@ -1164,7 +1273,7 @@ export function OptionsApp() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                       <FileCode2 className="h-4 w-4 text-sky-400" />
-                      ABP / uBO Filter-List Compiler
+                      {t('compTitle', 'ABP / uBO Filter-List Compiler')}
                     </div>
                     <button
                       type="button"
@@ -1179,9 +1288,10 @@ export function OptionsApp() {
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    Supports network filters (`||domain^$xhr,script`), exceptions (`@@||...`),
-                    cosmetics (`##selector`, `#@#selector`), procedural (`:has-text()`, `:xpath()`),
-                    and scriptlets (`##+js(set-constant, ...)`).
+                    {t(
+                      'compDesc',
+                      'Supports network filters (||domain^$xhr,script), exceptions (@@||...), cosmetics (##selector, #@#selector), procedural (:has-text(), :xpath()), and scriptlets (##+js(set-constant, ...)).'
+                    )}
                   </p>
 
                   <textarea
@@ -1189,7 +1299,10 @@ export function OptionsApp() {
                     value={rawRulesDraft}
                     onChange={(e) => setRawRulesDraft(e.target.value)}
                     spellCheck={false}
-                    placeholder="! Paste Adblock Plus or uBlock Origin rules here..."
+                    placeholder={t(
+                      'compPlaceholder',
+                      '! Paste Adblock Plus or uBlock Origin rules here...'
+                    )}
                     className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-900 p-3 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
                   />
 
@@ -1197,22 +1310,26 @@ export function OptionsApp() {
                     {compilerStats && (
                       <div className="flex flex-wrap gap-2 text-[11px]">
                         <span className="rounded-md bg-sky-500/15 px-2 py-1 font-mono text-sky-300">
-                          Block: {compilerStats.networkBlockRules}
+                          {t('diagBlock', 'Block: $1', [String(compilerStats.networkBlockRules)])}
                         </span>
                         <span className="rounded-md bg-emerald-500/15 px-2 py-1 font-mono text-emerald-300">
-                          Allow: {compilerStats.networkAllowRules}
+                          {t('diagAllow', 'Allow: $1', [String(compilerStats.networkAllowRules)])}
                         </span>
                         <span className="rounded-md bg-violet-500/15 px-2 py-1 font-mono text-violet-300">
-                          Cosmetic: {compilerStats.cosmeticRules}
+                          {t('diagCosmetic', 'Cosmetic: $1', [String(compilerStats.cosmeticRules)])}
                         </span>
                         <span className="rounded-md bg-amber-500/15 px-2 py-1 font-mono text-amber-300">
-                          Procedural: {compilerStats.proceduralRules}
+                          {t('diagProcedural', 'Procedural: $1', [
+                            String(compilerStats.proceduralRules)
+                          ])}
                         </span>
                         <span className="rounded-md bg-cyan-500/15 px-2 py-1 font-mono text-cyan-300">
-                          Scriptlets: {compilerStats.scriptletRules}
+                          {t('diagScriptlets', 'Scriptlets: $1', [
+                            String(compilerStats.scriptletRules)
+                          ])}
                         </span>
                         <span className="rounded-md bg-slate-800 px-2 py-1 font-mono text-slate-400">
-                          Skipped: {compilerStats.skippedLines}
+                          {t('diagSkipped', 'Skipped: $1', [String(compilerStats.skippedLines)])}
                         </span>
                       </div>
                     )}
@@ -1234,17 +1351,22 @@ export function OptionsApp() {
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                     <Lock className="h-4 w-4 text-sky-400" />
-                    Zero-Knowledge E2EE Profile Synchronization
+                    {t('syncTitle', 'Zero-Knowledge E2EE Profile Synchronization')}
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
-                    All settings, channel exceptions, custom filter rules, and telemetry are encrypted
-                    locally with PBKDF2 (250k iterations) + AES-256-GCM before leaving your device.
+                    {t(
+                      'syncDesc',
+                      'All settings, channel exceptions, custom filter rules, and telemetry are encrypted locally with PBKDF2 (250k iterations) + AES-256-GCM before leaving your device.'
+                    )}
                   </p>
                 </div>
 
                 <ToggleSwitch
-                  label="Enable Automatic Background Sync"
-                  description="Periodically push encrypted snapshots every 30 minutes"
+                  label={t('syncAutoLabel', 'Enable Automatic Background Sync')}
+                  description={t(
+                    'syncAutoDesc',
+                    'Periodically push encrypted snapshots every 30 minutes'
+                  )}
                   checked={settings.sync.enabled}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1256,7 +1378,9 @@ export function OptionsApp() {
 
                 <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <label className="block">
-                    <span className="text-xs font-semibold text-slate-300">Sync Server URL</span>
+                    <span className="text-xs font-semibold text-slate-300">
+                      {t('syncServerLabel', 'Sync Server URL')}
+                    </span>
                     <input
                       type="url"
                       value={syncServerDraft}
@@ -1268,7 +1392,9 @@ export function OptionsApp() {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="text-xs font-semibold text-slate-300">Sync Profile ID</span>
+                      <span className="text-xs font-semibold text-slate-300">
+                        {t('syncIdLabel', 'Sync Profile ID')}
+                      </span>
                       <div className="mt-1.5 flex gap-2">
                         <input
                           type="text"
@@ -1282,21 +1408,24 @@ export function OptionsApp() {
                           onClick={() => setSyncIdDraft(generateRandomSyncId())}
                           className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium hover:bg-slate-700"
                         >
-                          Generate
+                          {t('btnGenerate', 'Generate')}
                         </button>
                       </div>
                     </label>
 
                     <label className="block">
                       <span className="text-xs font-semibold text-slate-300">
-                        Encryption Passphrase (min 8 chars)
+                        {t('syncPassLabel', 'Encryption Passphrase (min 8 chars)')}
                       </span>
                       <div className="relative mt-1.5">
                         <input
                           type={showSyncPassphrase ? 'text' : 'password'}
                           value={syncPassphraseDraft}
                           onChange={(e) => setSyncPassphraseDraft(e.target.value)}
-                          placeholder="Enter strong secret passphrase"
+                          placeholder={t(
+                            'syncPassPlaceholder',
+                            'Enter strong secret passphrase'
+                          )}
                           className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2 pr-10 pl-3.5 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
                         />
                         <button
@@ -1316,10 +1445,10 @@ export function OptionsApp() {
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
                     <span className="text-xs text-slate-400">
-                      Last Synced:{' '}
+                      {t('syncLastSyncedLabel', 'Last Synced:')}{' '}
                       {settings.sync.lastSyncedAt > 0
                         ? new Date(settings.sync.lastSyncedAt).toLocaleString()
-                        : 'Never'}
+                        : t('syncNever', 'Never')}
                     </span>
 
                     <div className="flex flex-wrap gap-2">
@@ -1329,7 +1458,7 @@ export function OptionsApp() {
                         onClick={() => void handleSaveSyncConfig()}
                         className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium hover:bg-slate-700 disabled:opacity-50"
                       >
-                        Save Config
+                        {t('btnSaveConfig', 'Save Config')}
                       </button>
                       <button
                         type="button"
@@ -1338,7 +1467,7 @@ export function OptionsApp() {
                         className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-50"
                       >
                         <CloudDownload className="h-4 w-4 text-emerald-400" />
-                        Pull & Decrypt
+                        {t('btnPullDecrypt', 'Pull & Decrypt')}
                       </button>
                       <button
                         type="button"
@@ -1347,7 +1476,7 @@ export function OptionsApp() {
                         className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
                       >
                         <CloudUpload className="h-4 w-4" />
-                        Push Encrypted Snapshot
+                        {t('btnPushSnapshot', 'Push Encrypted Snapshot')}
                       </button>
                     </div>
                   </div>
@@ -1358,8 +1487,8 @@ export function OptionsApp() {
             {activeTab === 'focus' && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <ToggleSwitch
-                  label="Hide Shorts Everywhere"
-                  description="Eliminate Shorts shelves and navigation links"
+                  label={t('zenShortsLabel', 'Hide Shorts Everywhere')}
+                  description={t('zenShortsDesc', 'Eliminate Shorts shelves and navigation links')}
                   checked={settings.distraction.hideShorts}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1369,8 +1498,11 @@ export function OptionsApp() {
                   }
                 />
                 <ToggleSwitch
-                  label="Hide Comments Section"
-                  description="Focus purely on video content without comment threads"
+                  label={t('zenCommentsLabel', 'Hide Comments Section')}
+                  description={t(
+                    'zenCommentsDesc',
+                    'Focus purely on video content without comment threads'
+                  )}
                   checked={settings.distraction.hideComments}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1380,8 +1512,11 @@ export function OptionsApp() {
                   }
                 />
                 <ToggleSwitch
-                  label="Hide Up-Next Sidebar"
-                  description="Remove algorithmic watch-next recommendations"
+                  label={t('zenUpNextLabel', 'Hide Up-Next Sidebar')}
+                  description={t(
+                    'zenUpNextDesc',
+                    'Remove algorithmic watch-next recommendations'
+                  )}
                   checked={settings.distraction.hideRecommendations}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1391,8 +1526,8 @@ export function OptionsApp() {
                   }
                 />
                 <ToggleSwitch
-                  label="Zen Homepage"
-                  description="Hide the algorithmic feed on youtube.com home"
+                  label={t('zenHomeLabel', 'Zen Homepage')}
+                  description={t('zenHomeDesc', 'Hide the algorithmic feed on youtube.com home')}
                   checked={settings.distraction.zenHomepage}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1407,8 +1542,11 @@ export function OptionsApp() {
             {activeTab === 'audio' && (
               <div className="space-y-5">
                 <ToggleSwitch
-                  label="Enable Web Audio Dynamics Compressor"
-                  description="Smooths sudden volume spikes and boosts quiet dialogue"
+                  label={t('audioCompLabel', 'Enable Web Audio Dynamics Compressor')}
+                  description={t(
+                    'audioCompDesc',
+                    'Smooths sudden volume spikes and boosts quiet dialogue'
+                  )}
                   checked={settings.audio.normalizerEnabled}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1421,7 +1559,9 @@ export function OptionsApp() {
                 <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 sm:grid-cols-3">
                   <label className="block">
                     <span className="text-xs font-medium text-slate-300">
-                      Threshold ({settings.audio.compressorThreshold} dB)
+                      {t('audioThreshold', 'Threshold ($1 dB)', [
+                        String(settings.audio.compressorThreshold)
+                      ])}
                     </span>
                     <input
                       type="range"
@@ -1441,7 +1581,7 @@ export function OptionsApp() {
 
                   <label className="block">
                     <span className="text-xs font-medium text-slate-300">
-                      Ratio ({settings.audio.compressorRatio}:1)
+                      {t('audioRatio', 'Ratio ($1:1)', [String(settings.audio.compressorRatio)])}
                     </span>
                     <input
                       type="range"
@@ -1461,7 +1601,9 @@ export function OptionsApp() {
 
                   <label className="block">
                     <span className="text-xs font-medium text-slate-300">
-                      Output Gain ({settings.audio.gainBoost.toFixed(1)}x)
+                      {t('audioGain', 'Output Gain ($1x)', [
+                        settings.audio.gainBoost.toFixed(1)
+                      ])}
                     </span>
                     <input
                       type="range"
@@ -1481,8 +1623,11 @@ export function OptionsApp() {
                 </div>
 
                 <ToggleSwitch
-                  label="Enable 5-Band Parametric Equalizer"
-                  description="Shape bass, midrange clarity, and treble response in real time"
+                  label={t('audioEqLabel', 'Enable 5-Band Parametric Equalizer')}
+                  description={t(
+                    'audioEqDesc',
+                    'Shape bass, midrange clarity, and treble response in real time'
+                  )}
                   checked={settings.audio.eqEnabled}
                   onChange={(val) =>
                     void updateSettings((draft) => {
@@ -1496,7 +1641,7 @@ export function OptionsApp() {
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                       <Sliders className="h-4 w-4 text-sky-400" />
-                      Equalizer Presets
+                      {t('audioEqPresets', 'Equalizer Presets')}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {Object.entries(EQ_PRESETS).map(([presetName, bands]) => (

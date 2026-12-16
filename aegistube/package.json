@@ -7,6 +7,8 @@
     "dev": "vite build --watch",
     "build": "tsc --noEmit && vite build && vite build --config vite.background.config.ts && vite build --config vite.content.config.ts && vite build --config vite.main-world.config.ts",
     "build:targets": "npm run build && node scripts/package-targets.mjs",
+    "release:packages": "npm run build:targets && node scripts/release-packages.mjs",
+    "sign:firefox": "node scripts/sign-firefox.mjs",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"

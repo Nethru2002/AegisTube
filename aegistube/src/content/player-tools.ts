@@ -146,8 +146,7 @@ export class PlayerTools {
 
   public setPlaybackRate(rate: number, showFeedback = false): void {
     const video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
-    const player = document.querySelector<HTMLElement>('#movie_player');
-    if (!video || player?.classList.contains('ad-showing')) return;
+    if (!video || this.isAdPlaybackActive()) return;
 
     const clamped = Math.max(0.25, Math.min(16, Math.round(rate * 100) / 100));
     try {
@@ -160,12 +159,21 @@ export class PlayerTools {
     }
   }
 
+  private isAdPlaybackActive(): boolean {
+    const player = document.querySelector<HTMLElement>('#movie_player');
+    const isSsaiAdActive = document.documentElement.dataset.aegisSsaiAdActive === '1';
+    return Boolean(
+      player?.classList.contains('ad-showing') ||
+        player?.classList.contains('ad-interrupting') ||
+        isSsaiAdActive
+    );
+  }
+
   private applyTargetSpeed(force: boolean): void {
     if (!this.settings.enabled) return;
 
-    const player = document.querySelector<HTMLElement>('#movie_player');
     const video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
-    if (!video || player?.classList.contains('ad-showing')) return;
+    if (!video || this.isAdPlaybackActive()) return;
 
     const targetRate = this.channelSpeedOverride ?? this.settings.media.defaultPlaybackRate;
     const shouldEnforce =

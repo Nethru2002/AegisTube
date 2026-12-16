@@ -54,9 +54,9 @@ test.describe('AegisTube Extension E2E Suite', () => {
     await page.getByRole('button', { name: 'Insert Sample Rules', exact: true }).click();
     await page.getByRole('button', { name: 'Compile & Apply Ruleset', exact: true }).click();
 
-    await expect(page.locator('text=Block: 2')).toBeVisible();
-    await expect(page.locator('text=Allow: 1')).toBeVisible();
-    await expect(page.locator('text=Cosmetic: 2')).toBeVisible();
+    await expect(page.getByText('Block: 2', { exact: true })).toBeVisible();
+    await expect(page.getByText('Allow: 1', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cosmetic: 2', { exact: true })).toBeVisible();
     await page.close();
   });
 
@@ -71,8 +71,8 @@ test.describe('AegisTube Extension E2E Suite', () => {
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
 
     await expect(page.locator('h1')).toHaveText('AEGISTUBE');
-    await expect(page.locator('text=Ads Blocked')).toBeVisible();
-    await expect(page.locator('text=Ad Guard & Auto-Skip')).toBeVisible();
+    await expect(page.getByText('Ads Blocked', { exact: true })).toBeVisible();
+    await expect(page.getByText('Ad Guard & Auto-Skip', { exact: true })).toBeVisible();
     await page.close();
   });
 });

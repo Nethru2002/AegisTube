@@ -46,7 +46,7 @@ export class AdGuardEngine {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden']
+      attributeFilter: ['class', 'style', 'hidden', 'data-aegis-ssai-ad-active']
     });
 
     this.tick();
@@ -173,8 +173,11 @@ export class AdGuardEngine {
     const video = document.querySelector<HTMLVideoElement>('video.html5-main-video');
     if (!player || !video) return;
 
+    const isSsaiAdActive = document.documentElement.dataset.aegisSsaiAdActive === '1';
     const isAdShowing =
-      player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting');
+      player.classList.contains('ad-showing') ||
+      player.classList.contains('ad-interrupting') ||
+      isSsaiAdActive;
 
     if (isAdShowing) {
       if (!this.wasInAdState) {

@@ -23,13 +23,15 @@ function buildFallbackUrl(settings: ExtensionSettings, videoId: string): string 
 }
 
 async function bootstrap(): Promise<void> {
+  const bridge = new MainWorldBridge();
+  bridge.ensureMainWorldLoaded();
+
   let latestSettings: ExtensionSettings = await getSettings();
   const hud = new ShadowHud();
   const adGuard = new AdGuardEngine(latestSettings, hud);
   const sponsorSkip = new SponsorSkipEngine(latestSettings, hud);
   const audioEnhancer = new AudioEnhancer(latestSettings.audio, latestSettings.enabled);
   const playerTools = new PlayerTools(latestSettings, hud);
-  const bridge = new MainWorldBridge();
 
   const resolveChannelProfile = (channel: DetectedChannel | null): ChannelProfile | null => {
     if (!channel) return null;

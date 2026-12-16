@@ -29,9 +29,11 @@ jobs:
         run: npm run typecheck
         working-directory: ./aegistube
 
-      - name: Build All 4 Browser Targets
-        run: npm run build:targets
+      - name: Build & Package All 4 Browser Releases + CRX3
+        run: npm run release:packages
         working-directory: ./aegistube
+        env:
+          AEGISTUBE_RELEASE_BASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download
 
       - name: Run Unit Test Suite
         run: npm run test:unit
@@ -45,25 +47,31 @@ jobs:
         run: xvfb-run --auto-servernum npm run test:e2e
         working-directory: ./aegistube
 
-      - name: Archive Chrome MV3 Bundle
+      - name: Archive Release Packages & Update Manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegistube-release-packages
+          path: aegistube/release/
+
+      - name: Archive Chrome MV3 Unpacked
         uses: actions/upload-artifact@v4
         with:
           name: aegistube-chrome-mv3
           path: aegistube/build-artifacts/chrome-mv3/
 
-      - name: Archive Firefox MV3 Bundle
+      - name: Archive Firefox MV3 Unpacked
         uses: actions/upload-artifact@v4
         with:
           name: aegistube-firefox-mv3
           path: aegistube/build-artifacts/firefox-mv3/
 
-      - name: Archive Firefox MV2 Bundle
+      - name: Archive Firefox MV2 Unpacked
         uses: actions/upload-artifact@v4
         with:
           name: aegistube-firefox-mv2
           path: aegistube/build-artifacts/firefox-mv2/
 
-      - name: Archive Safari Web Extension Bundle
+      - name: Archive Safari Web Extension Unpacked
         uses: actions/upload-artifact@v4
         with:
           name: aegistube-safari-web-extension

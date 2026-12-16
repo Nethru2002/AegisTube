@@ -2,6 +2,7 @@ import { BRIDGE_CHANNELS } from '@/shared/constants';
 import { MainWorldConfigPayload } from '@/shared/types';
 import { pruneYouTubePayload } from './json-pruner';
 import { ScriptletRunner } from './scriptlet-runner';
+import { SsaiHeuristicMonitor } from './ssai-heuristic';
 import {
   parseIsoBmffEmsgCues,
   stripDashManifest,
@@ -31,10 +32,14 @@ export class NetworkInterceptor {
   private readonly xhrUrls = new WeakMap<XMLHttpRequest, string>();
   private readonly seenCueIds = new Set<number>();
   private readonly scriptletRunner = new ScriptletRunner();
+  private readonly ssaiMonitor = new SsaiHeuristicMonitor();
   private initialized = false;
 
   public updateConfig(next: MainWorldConfigPayload): void {
     this.config = next;
+    this.ssaiMonitor.setEnabled(
+      next.enabled && next.adGuardEnabled && next.ssaiStripperEnabled
+    );
     if (next.enabled && next.adGuardEnabled && next.scriptlets.length > 0) {
       this.scriptletRunner.apply(next.scriptlets);
     }
@@ -44,6 +49,7 @@ export class NetworkInterceptor {
     if (this.initialized) return;
     this.initialized = true;
 
+    this.ssaiMonitor.start();
     this.installGlobalPropertyTrap('ytInitialPlayerResponse');
     this.installGlobalPropertyTrap('ytInitialData');
     this.installAntiAdblockPropertyTraps();
@@ -71,6 +77,15 @@ export class NetworkInterceptor {
       url.includes('.m3u8') ||
       url.includes('.mpd')
     );
+  }
+
+  private extractMainDuration(payload: unknown): number | null {
+    if (!payload || typeof payload !== 'object') return null;
+    const record = payload as Record<string, unknown>;
+    const videoDetails = record.videoDetails as Record<string, unknown> | undefined;
+    if (!videoDetails) return null;
+    const rawLen = Number(videoDetails.lengthSeconds);
+    return Number.isFinite(rawLen) && rawLen > 0 ? rawLen : null;
   }
 
   private applyDynamicJsonPrune(obj: unknown): void {
@@ -187,6 +202,8 @@ export class NetworkInterceptor {
       this.applyDynamicJsonPrune(internalValue);
       const result = pruneYouTubePayload(internalValue);
       internalValue = result.data;
+      const mainLen = this.extractMainDuration(internalValue);
+      if (mainLen) this.ssaiMonitor.setExpectedMainDuration(mainLen);
       this.checkHardPlayerBlock(internalValue);
       this.emitTelemetry(result.removedCount);
       this.emitChannelMetadata(result.channelId, result.channelName);
@@ -202,6 +219,8 @@ export class NetworkInterceptor {
             this.applyDynamicJsonPrune(nextValue);
             const result = pruneYouTubePayload(nextValue);
             internalValue = result.data;
+            const mainLen = this.extractMainDuration(internalValue);
+            if (mainLen) this.ssaiMonitor.setExpectedMainDuration(mainLen);
             this.checkHardPlayerBlock(internalValue);
             this.emitTelemetry(result.removedCount);
             this.emitChannelMetadata(result.channelId, result.channelName);
@@ -263,6 +282,10 @@ export class NetworkInterceptor {
             ? input.href
             : input.url;
 
+      if (self.shouldStripSsai()) {
+        self.ssaiMonitor.notifyUrlSignal(urlString);
+      }
+
       const response = await originalFetch(input, init);
       if (!response.ok) return response;
 
@@ -306,6 +329,8 @@ export class NetworkInterceptor {
         const json = (await cloned.json()) as unknown;
         self.applyDynamicJsonPrune(json);
         const result = pruneYouTubePayload(json);
+        const mainLen = self.extractMainDuration(result.data);
+        if (mainLen) self.ssaiMonitor.setExpectedMainDuration(mainLen);
         self.checkHardPlayerBlock(result.data);
         self.emitChannelMetadata(result.channelId, result.channelName);
 
@@ -341,6 +366,9 @@ export class NetworkInterceptor {
     ): void {
       const urlStr = typeof url === 'string' ? url : url.href;
       self.xhrUrls.set(this, urlStr);
+      if (self.shouldStripSsai()) {
+        self.ssaiMonitor.notifyUrlSignal(urlStr);
+      }
       Reflect.apply(origOpen, this, [method, url, ...rest]);
     };
 
@@ -385,6 +413,8 @@ export class NetworkInterceptor {
             const parsed = JSON.parse(rawText) as unknown;
             self.applyDynamicJsonPrune(parsed);
             const result = pruneYouTubePayload(parsed);
+            const mainLen = self.extractMainDuration(result.data);
+            if (mainLen) self.ssaiMonitor.setExpectedMainDuration(mainLen);
             self.checkHardPlayerBlock(result.data);
             self.emitChannelMetadata(result.channelId, result.channelName);
             if (result.removedCount > 0) {
@@ -428,6 +458,8 @@ export class NetworkInterceptor {
                   if (cachedPrunedObj === null) {
                     self.applyDynamicJsonPrune(raw);
                     const result = pruneYouTubePayload(raw);
+                    const mainLen = self.extractMainDuration(result.data);
+                    if (mainLen) self.ssaiMonitor.setExpectedMainDuration(mainLen);
                     self.checkHardPlayerBlock(result.data);
                     self.emitTelemetry(result.removedCount);
                     cachedPrunedObj = result.data;
@@ -462,6 +494,8 @@ export class NetworkInterceptor {
       ) {
         self.applyDynamicJsonPrune(parsed);
         const result = pruneYouTubePayload(parsed);
+        const mainLen = self.extractMainDuration(result.data);
+        if (mainLen) self.ssaiMonitor.setExpectedMainDuration(mainLen);
         self.checkHardPlayerBlock(result.data);
         self.emitTelemetry(result.removedCount);
         self.emitChannelMetadata(result.channelId, result.channelName);

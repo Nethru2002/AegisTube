@@ -23,6 +23,7 @@ const tabSessions = new Map<number, TabSessionState>();
 const CACHE_ALARM = 'aegistube_prune_cache';
 const SYNC_ALARM = 'aegistube_auto_sync';
 const SUBSCRIPTION_ALARM = 'aegistube_refresh_subscriptions';
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
 async function ensureSponsorUserId(): Promise<string> {
   const settings = await getSettings();
@@ -38,6 +39,18 @@ async function ensureSponsorUserId(): Promise<string> {
 async function syncRulesFromStorage(): Promise<void> {
   const settings = await getSettings();
   await rulesetManager.sync(settings.enabled, settings.network);
+}
+
+async function refreshStaleSubscriptions(): Promise<void> {
+  const settings = await getSettings();
+  const now = Date.now();
+  const hasStale = settings.network.subscriptions.some(
+    (s) => s.enabled && now - s.lastUpdatedAt > TWELVE_HOURS_MS
+  );
+  if (hasStale) {
+    await subscriptionManager.refreshAll();
+    await syncRulesFromStorage();
+  }
 }
 
 function getOrCreateSession(tabId: number): TabSessionState {
@@ -78,6 +91,7 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   void syncRulesFromStorage();
   void ensureSponsorUserId();
+  void refreshStaleSubscriptions();
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
