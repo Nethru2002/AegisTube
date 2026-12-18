@@ -513,15 +513,15 @@ export function OptionsApp() {
                     <div className="flex h-36 items-end gap-2">
                       {stats.dailyHistory.map((day) => {
                         const total = day.adsBlocked + day.sponsorsSkipped;
-                        const pct = Math.max(8, Math.round((total / maxDaily) * 100));
+                        const barPx = Math.max(8, Math.round((total / maxDaily) * 112));
                         return (
                           <div
                             key={day.date}
-                            className="group relative flex flex-1 flex-col items-center justify-end"
+                            className="group relative flex h-full flex-1 flex-col items-center justify-end"
                             title={`${day.date}: ${day.adsBlocked} ads, ${day.sponsorsSkipped} skips`}
                           >
                             <div
-                              style={{ height: `${pct}%` }}
+                              style={{ height: `${barPx}px` }}
                               className="w-full max-w-7 rounded-t-md bg-linear-to-t from-sky-600 to-cyan-400 transition-all group-hover:brightness-125"
                             />
                             <span className="mt-1.5 text-[10px] text-slate-500">
