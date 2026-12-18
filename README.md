@@ -1,35 +1,44 @@
 # AegisTube
 
-A lightweight, high-performance browser extension to block YouTube ads, skip sponsored segments using SponsorBlock, normalize audio, and remove distractions.
+A fast, modular YouTube ad-blocking, SponsorBlock skipping, media enhancement, and Web Audio DSP browser extension built with TypeScript, React 19, Tailwind CSS v4, and Vite 6.
 
 ---
 
 ## Table of Contents
 1. [Features](#features)
 2. [Project Structure](#project-structure)
-3. [Installation Guide](#installation-guide)
-4. [User Manual](#user-manual)
+3. [Installation & Building](#installation--building)
+4. [Browser Target Packaging & Signing](#browser-target-packaging--signing)
+5. [User Manual](#user-manual)
    - [Toolbar Popup Quick Controls](#1-toolbar-popup-quick-controls)
-   - [Sponsor Skipping & Visual Markers](#2-sponsor-skipping--visual-markers)
-   - [Audio Normalization](#3-audio-normalization)
-   - [Distraction-Free Mode](#4-distraction-free-mode)
-   - [Custom Network Filtering](#5-custom-network-filtering)
-   - [Config Import & Export](#6-config-import--export)
-5. [Developer Guide](#developer-guide)
-   - [Building from Source](#building-from-source)
-   - [Running Tests](#running-tests)
-   - [Local Sync Server](#local-sync-server)
-6. [Troubleshooting & FAQ](#troubleshooting--faq)
+   - [SponsorBlock Skipping, Voting & Submissions](#2-sponsorblock-skipping-voting--submissions)
+   - [Channel Whitelisting & Overrides](#3-channel-whitelisting--overrides)
+   - [Media Engine, Hotkeys & Fallback Routing](#4-media-engine-hotkeys--fallback-routing)
+   - [Web Audio Compressor & 5-Band EQ](#5-web-audio-compressor--5-band-eq)
+   - [Network Rules, Subscriptions & Filter Compiler](#6-network-rules-subscriptions--filter-compiler)
+   - [Zero-Knowledge E2EE Cloud Sync](#7-zero-knowledge-e2ee-cloud-sync)
+   - [Zen Focus Layout & Config Backup](#8-zen-focus-layout--config-backup)
+6. [Sync Microservices (Node.js & Rust)](#sync-microservices-nodejs--rust)
+7. [Testing & CI](#testing--ci)
+8. [Troubleshooting & Notes](#troubleshooting--notes)
 
 ---
 
 ## Features
 
-- **Ad Blocking:** Neutralizes banner ads, feed placements, overlays, and video ad streams using Manifest V3 declarative net rules and DOM mutation monitoring.
-- **SponsorBlock Skipping:** Automatically skips paid promos, intros, outro endcards, and self-promotion using crowd-sourced timestamps with privacy-preserving k-anonymity lookups.
-- **Dynamic Audio Normalization:** Real-time Web Audio API dynamic range compression to eliminate sudden loud bursts while boosting quiet dialogue.
-- **Zen Focus Tweaks:** Toggles to hide YouTube Shorts, comments, watch-next recommendations, and the algorithmic home feed.
-- **Local Analytics:** Tracks total ads blocked, segments skipped, and estimated time saved completely on-device.
+- **Multi-Layer Ad Blocking:**
+  - **Network Layer:** Static and dynamic Chrome `declarativeNetRequest` rulesets (`chrome-mv3`, `firefox-mv3`) plus a live `webRequestBlocking` engine (`firefox-mv2`).
+  - **Main-World `document_start` Interceptor:** Runs in `"world": "MAIN"` (with synchronous MV2/Safari external preload fallback) to prune `adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`, `enforcementMessageViewModel`, and promoted feed items from `ytInitialPlayerResponse`, `ytInitialData`, `fetch`, `XHR`, and `JSON.parse`.
+  - **SSAI Manifest & Binary Cue Handling:** Strips HLS `.m3u8` ad cues (`CUE-OUT`, `DATERANGE`, `&oad=`) and DASH `.mpd` ad `<Period>`s, inspects ISO BMFF `emsg` SCTE-35 boxes in `SourceBuffer.appendBuffer`, and monitors player telemetry (`getAdState`, `video_id`, duration anomalies).
+  - **ABP / uBO Filter Compiler & Subscriptions:** Compiles network block/`@@allow` rules, `$options`, CSS cosmetics (`##`, `#@#` exceptions), procedural filters (`:has-text()`, `:xpath()`), allowlisted declarative scriptlets (`##+js(...)`), and 12-hour auto-updating remote filter lists stored in IndexedDB.
+- **Full SponsorBlock Integration:**
+  - Privacy-preserving SHA-256 4-character prefix lookups backed by an L1 in-memory + L2 IndexedDB LRU cache.
+  - Seek-bar colored segment markers, Shadow DOM skip/undo/vote toasts, view-count pings, an in-player SponsorBlock Studio drawer for marking & submitting new segments, and private contributor UserID management.
+- **Channel Whitelisting & Per-Channel Rules:** Automatic SPA channel detection (`UC...` / `@handle`), 1-click popup whitelisting, and per-channel ad/SponsorBlock/playback-speed overrides.
+- **Media Engine & Player Utilities:** `MediaSource` codec filter (`Auto`, `VP9`, `AV1`, `H.264`), automatic resolution locking, `0.25x–16x` speed pill + `Shift+Wheel` + `[` / `]` / `\` hotkeys, PNG frame screenshot capture, Picture-in-Picture, Background Tab Pause prevention, and Alternative Frontend Fallback (`Invidious` / `Piped` / `youtube-nocookie.com`).
+- **Web Audio DSP:** Real-time Dynamics Compressor (threshold, ratio, makeup gain) and 5-Band Parametric Equalizer (`60 Hz`, `230 Hz`, `910 Hz`, `3.6 kHz`, `14 kHz`) with presets.
+- **Zero-Knowledge E2EE Cloud Sync:** Local PBKDF2 (250k iterations) + AES-256-GCM encryption synced with included Node.js/Fastify or Rust/Axum servers.
+- **Internationalization:** Localized in English (`en`), Spanish (`es`), and Japanese (`ja`) via `_locales`.
 
 ---
 
@@ -37,145 +46,227 @@ A lightweight, high-performance browser extension to block YouTube ads, skip spo
 
 ```text
 aegistube/
-├── public/               # Manifest, CSS stylesheets, static rulesets
-├── src/                  # Source code
-│   ├── background/       # Service workers, ruleset manager, telemetry
-│   ├── content/          # Content scripts, audio normalizer, shadow HUD
-│   ├── shared/           # Storage, crypto, constants, IndexedDB cache
-│   └── ui/               # React popup and options dashboard
-├── sync-server/          # Optional local sync microservice
-├── tests/                # Vitest unit tests and Playwright E2E suites
-└── package.json
+├── .github/workflows/ci.yml
+├── public/
+│   ├── _locales/{en,es,ja}/messages.json
+│   ├── rules/network-rules.json
+│   ├── content.css
+│   └── manifest.json
+├── scripts/
+│   ├── build-safari.sh
+│   ├── crx3-builder.mjs
+│   ├── package-targets.mjs
+│   ├── release-packages.mjs
+│   └── sign-firefox.mjs
+├── src/
+│   ├── background/
+│   │   ├── filter-compiler.ts
+│   │   ├── ruleset-manager.ts
+│   │   ├── service-worker.ts
+│   │   ├── sponsorblock-client.ts
+│   │   ├── subscription-manager.ts
+│   │   ├── sync-client.ts
+│   │   └── telemetry-engine.ts
+│   ├── content/
+│   │   ├── ad-guard-engine.ts
+│   │   ├── audio-enhancer.ts
+│   │   ├── channel-detector.ts
+│   │   ├── index.ts
+│   │   ├── main-world-bridge.ts
+│   │   ├── player-tools.ts
+│   │   ├── procedural-cosmetic.ts
+│   │   ├── shadow-hud.ts
+│   │   └── sponsor-skip-engine.ts
+│   ├── main-world/
+│   │   ├── index.ts
+│   │   ├── json-pruner.ts
+│   │   ├── media-controller.ts
+│   │   ├── network-interceptor.ts
+│   │   ├── scriptlet-runner.ts
+│   │   ├── ssai-heuristic.ts
+│   │   └── ssai-stream-stripper.ts
+│   ├── shared/
+│   │   ├── constants.ts
+│   │   ├── crypto.ts
+│   │   ├── e2ee-sync.ts
+│   │   ├── i18n.ts
+│   │   ├── idb-cache.ts
+│   │   ├── storage.ts
+│   │   ├── types.ts
+│   │   └── youtube.ts
+│   ├── ui/
+│   │   ├── components/
+│   │   ├── options/
+│   │   ├── popup/
+│   │   ├── store/useAppStore.ts
+│   │   └── styles/index.css
+│   └── global.d.ts
+├── sync-server/
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── src/
+│       ├── main.rs
+│       └── main.ts
+├── tests/
+│   ├── *.test.ts
+│   └── e2e/extension-lifecycle.spec.ts
+├── Cargo.toml
+├── package.json
+├── playwright.config.ts
+├── release.config.json
+├── tsconfig.json
+├── vite.config.ts
+├── vite.background.config.ts
+├── vite.content.config.ts
+├── vite.main-world.config.ts
+├── vitest.config.ts
+└── README.md
 ```
 
 ---
 
-## Installation Guide
+## Installation & Building
 
 ### Prerequisites
-- Node.js (v20 or higher)
-- npm
-- Chromium-based browser (Google Chrome, Brave, Microsoft Edge, Opera, Vivaldi)
+- **Node.js** v20+ (v22 recommended)
+- **npm**
+- **Rust / Cargo** (optional, only if running the Rust sync server)
 
-### Building the Extension
-1. Open a terminal inside the project directory:
-   ```bash
-   cd aegistube
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Compile the production bundle:
-   ```bash
-   npm run build
-   ```
-   This generates an optimized, unpacked extension folder inside `dist/`.
+### 1. Install Dependencies & Build Unpacked Extension
+```bash
+cd aegistube
+npm install
+npm run build
+```
+This compiles standalone IIFE bundles for `background.js`, `content.js`, and `main-world.js`, plus the React popup/options pages into `dist/`.
 
-### Loading into Your Browser
-1. In your Chromium-based browser, navigate to the extensions management page:
-   ```text
-   chrome://extensions
-   ```
-2. Toggle **Developer mode** on in the top-right corner.
-3. Click the **Load unpacked** button in the top-left corner.
-4. Select the generated **`dist`** folder located inside `aegistube/dist`.
-5. Pin the AegisTube shield icon to your browser toolbar for quick access.
+### 2. Load Unpacked into Chromium (Chrome, Brave, Edge, Vivaldi)
+1. Open `chrome://extensions`.
+2. Enable **Developer mode** (top-right).
+3. Click **Load unpacked** (top-left).
+4. Select `aegistube/dist` (or `aegistube/build-artifacts/chrome-mv3`).
+
+### 3. Load Temporary Add-on in Firefox
+1. Run `npm run build:targets`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on** and select `manifest.json` inside `build-artifacts/firefox-mv3/` or `build-artifacts/firefox-mv2/`.
+
+---
+
+## Browser Target Packaging & Signing
+
+### Generate All 4 Browser Targets + Signed CRX3 & Archives
+```bash
+npm run release:packages
+```
+- **`build-artifacts/`**: Unpacked folders for `chrome-mv3`, `firefox-mv3`, `firefox-mv2`, and `safari-web-extension`.
+- **`release/`**: Versioned `.zip` / `.xpi` archives, a signed Chrome **CRX3** (`aegistube-chrome-mv3-v1.0.0.crx`) signed with `keys/chrome-mv3.pem`, `checksums.sha256.txt`, Chrome `updates.xml`, and Firefox `updates.json`.
+
+Before publishing self-hosted updates, edit `release.config.json` with your real download URL and Chrome Extension ID (or let `release-packages.mjs` derive the Chrome ID automatically from `keys/chrome-mv3.pem`). Back up `keys/chrome-mv3.pem` privately so your Chrome Extension ID stays constant across updates.
+
+### Sign Firefox `.xpi` Packages via Mozilla AMO (Optional)
+Standard release Firefox requires signed `.xpi` packages. Obtain API keys from Mozilla Add-ons and run:
+```bash
+AMO_JWT_ISSUER="your-issuer" AMO_JWT_SECRET="your-secret" npm run sign:firefox
+```
+
+### Convert Safari Web Extension (macOS + Xcode Required)
+```bash
+bash scripts/build-safari.sh
+```
 
 ---
 
 ## User Manual
 
 ### 1. Toolbar Popup Quick Controls
-Click the AegisTube icon in your browser toolbar while on YouTube to open the quick controller:
-- **Master Power Switch (Top-Right):** Instantly enable or disable all extension hooks and network rules.
-- **Telemetry Cards:** Displays total ads neutralized, sponsor segments skipped, and cumulative time saved.
-- **Quick Toggles:**
-  - *Ad Guard & Auto-Skip:* Enables banner hiding, automatic skip-clicking, and video ad acceleration.
-  - *SponsorBlock Engine:* Enables timestamp-based skipping for sponsor segments.
-  - *Audio Loudness Normalizer:* Enables real-time dynamics compression on the active video.
-  - *Hide YouTube Shorts:* Instantly hides Shorts shelves and navigation entries.
-- **Full Studio Link:** Opens the comprehensive options dashboard.
+- **Master Switch:** Enable or pause all filtering and scripts globally.
+- **Telemetry Counters:** View total ads neutralized, sponsors skipped, and cumulative time saved.
+- **Channel Quick Whitelist:** When watching a video, click **Whitelist** to allow ads/disable SponsorBlock on that specific creator.
+- **Quick Media Bar:** Switch preferred resolution, video codec (`Auto`, `VP9`, `AV1`, `H.264`), and default playback speed.
+
+### 2. SponsorBlock Skipping, Voting & Submissions
+- **Timeline Markers & Toasts:** Colored bars appear on the seek bar. Skipped segments show a bottom-right Shadow DOM toast with **Undo**, **▲ (Upvote)**, and **▼ (Downvote)** buttons.
+- **In-Player SponsorBlock Studio:** Click the shield icon in YouTube's bottom-right player bar to capture start/end timestamps (`Now`), pick a category/action (`skip` or `mute`), submit new segments, or jump/vote on existing segments.
+- **Private UserID:** Manage, copy, or import your contributor UserID under **Control Studio → SponsorBlock**.
+
+### 3. Channel Whitelisting & Overrides
+Under **Control Studio → Channels**, add channels by ID (`UC...`) or handle (`@username`) and configure:
+- **Allow Ads** (`whitelisted`)
+- **Disable SponsorBlock**
+- **Per-Channel Playback Speed** (`1.0x` to `2.0x`)
+
+### 4. Media Engine, Hotkeys & Fallback Routing
+Under **Control Studio → Media Engine**:
+- **Preferred Quality & Codec:** Lock video resolution and filter `MediaSource` codec negotiation (`VP9`, `AV1`, `H.264`).
+- **Speed Controls:** Set default speed (`0.25x–4.0x`), lock rate across videos, enable `Shift + Scroll Wheel` scrubbing (`0.1x` steps), or scroll directly on the player bar speed pill.
+- **Hotkeys & Tools:** `[` (`-0.25x`), `]` (`+0.25x`), `\` (`1.0x`), **Camera** button (saves full-resolution PNG frame), **PiP** button (Picture-in-Picture), and **Prevent Background Tab Pause**.
+- **Alternative Frontend Fallback:** Automatically redirect or display a prompt to open blocked/age-gated videos in **Invidious**, **Piped**, or **`youtube-nocookie.com`**.
+
+### 5. Web Audio Compressor & 5-Band EQ
+Under **Control Studio → Audio DSP**:
+- **Dynamics Compressor:** Adjust Threshold (`-50` to `-5 dB`), Ratio (`1:1` to `20:1`), and Output Gain (`0.5x` to `2.5x`).
+- **5-Band Parametric EQ:** Adjust `60 Hz`, `230 Hz`, `910 Hz`, `3.6 kHz`, and `14 kHz` (`-12 dB` to `+12 dB`) or apply presets (`Flat`, `Vocal Clarity`, `Bass Boost`, `Podcast`, `Cinema`).
+
+### 6. Network Rules, Subscriptions & Filter Compiler
+Under **Control Studio → Network Rules**:
+- Toggle **Core DeclarativeNetRequest Ruleset**, **Main-World JSON Payload Pruner**, **SSAI Manifest Stream Stripper**, and **Procedural & Anti-Adblock Scanner**.
+- **Remote Filter-List Subscriptions:** Add external filter URLs (cached in IndexedDB, auto-refreshed every 12 hours and on stale startup) and click **Sync All Lists**.
+- **ABP / uBO Filter Compiler:** Paste custom network rules (`||domain^$xhr,script`), exceptions (`@@||...`), cosmetics (`##selector`, `#@#selector`), procedural filters (`:has-text()`, `:xpath()`), and scriptlets (`##+js(set-constant, ...)`), then click **Compile & Apply Ruleset** to inspect live diagnostics.
+
+### 7. Zero-Knowledge E2EE Cloud Sync
+Under **Control Studio → Cloud Sync**:
+- Enter your sync server URL, generate or enter a Sync Profile ID, and enter a secret passphrase (minimum 8 characters).
+- Click **Push Encrypted Snapshot** or **Pull & Decrypt**, or enable 30-minute automatic background sync. Passphrases never leave your browser; data is encrypted locally with PBKDF2 (250k iterations) + AES-256-GCM.
+
+### 8. Zen Focus Layout & Config Backup
+- **Zen Layout:** Independently hide YouTube Shorts, comments, up-next recommendations, or the homepage feed.
+- **Export / Import Config:** Back up settings as JSON from the Control Studio header. Imported partial or legacy JSON files are safely normalized against current defaults.
 
 ---
 
-### 2. Sponsor Skipping & Visual Markers
-AegisTube queries the SponsorBlock database using cryptographic k-anonymity (SHA-256 prefix matching), ensuring the server never receives your exact video ID:
-- **Timeline Seekbar Markers:** Segment categories (Sponsor, Intro, Self-Promo, Outro) appear directly on YouTube's playback bar in distinct colors.
-- **Auto-Skip Action:** When video playback enters a flagged segment, the player automatically seeks to the end of the segment.
-- **Undo Toast:** When a segment is skipped, a notification toast appears in the bottom-right corner with an **Undo** button to revert back to your previous timestamp if desired.
-- **Category Customization:** In the **Options Page → SponsorBlock** tab, you can individually enable or disable specific categories (e.g., skip paid sponsors, but keep intros).
+## Sync Microservices (Node.js & Rust)
 
----
+Both servers expose `GET /health`, `POST /sync/push`, and `GET /sync/pull?client_id=...` on port `8080` with Bearer token verification, `409 Conflict` timestamp checks, and atomic disk persistence (`data/sync-store.json`).
 
-### 3. Audio Normalization
-For videos with uneven audio or loud volume jumps:
-1. Open **Options Page → Audio DSP** (or toggle it directly from the popup).
-2. Adjust the audio parameters to your preference:
-   - **Threshold (-50 dB to -5 dB):** The decibel level where compression begins. Lower values compress more aggressively.
-   - **Ratio (1:1 to 20:1):** How much gain reduction is applied once the threshold is crossed.
-   - **Output Gain (0.5x to 2.5x):** Post-compression volume makeup multiplier.
-
----
-
-### 4. Distraction-Free Mode
-Under **Options Page → Zen Layout**, customize your visual viewing environment:
-- **Hide Shorts Everywhere:** Removes Shorts shelves on home/subscription feeds and hides the Shorts tab from the sidebar.
-- **Hide Comments Section:** Hides comment threads beneath videos.
-- **Hide Up-Next Sidebar:** Hides related video recommendations next to the video player.
-- **Zen Homepage:** Replaces YouTube's algorithmic recommendation grid on the homepage with a blank, distraction-free view.
-
----
-
-### 5. Custom Network Filtering
-Under **Options Page → Network Rules**:
-- **Core Ruleset:** Uses browser-level `declarativeNetRequest` rules to drop connections to known tracking and ad servers before requests leave your browser.
-- **Dynamic Domain Blocklist:** Enter custom ad or tracking domains (e.g., `ads.customdomain.com`) and click **Add Rule**. AegisTube dynamically registers them into the browser's active network blocking table without requiring an extension reload.
-
----
-
-### 6. Config Import & Export
-To sync settings across machines or create backups:
-- **Export Config:** Click the button in the top-right header of the Options dashboard to download your settings as `aegistube-config.json`.
-- **Import Config:** Upload an exported JSON configuration file to instantly restore your custom rules, category toggles, and audio presets.
-
----
-
-## Developer Guide
-
-### Running Unit Tests
-Unit tests cover cryptographic prefix generation, SponsorBlock API handling, and storage state queues:
-```bash
-npx vitest run
-```
-
-### Running E2E Tests
-End-to-end tests launch a Chromium instance to verify service worker registration and dashboard rendering:
-```bash
-npx playwright test
-```
-
-### Local Sync Server
-To run the optional cross-device synchronization server:
+### Node.js / Fastify
 ```bash
 cd sync-server
 npm install
 npm run dev
 ```
-The server runs on `http://localhost:8080` with the following endpoints:
-- `GET /health` - Health check verification.
-- `POST /sync/push` - Store configuration snapshots.
-- `GET /sync/pull?client_id=<id>` - Retrieve configuration snapshots.
+
+### Rust / Axum
+```bash
+cargo run --release
+```
 
 ---
 
-## Troubleshooting & FAQ
+## Testing & CI
 
-**Q: Video player displays a brief black frame before starting.**  
-A: This happens when YouTube attempts to insert an unskippable ad slot. AegisTube's ad accelerator immediately mutes the player and speeds through the slot to return you to your video.
+### Unit Tests (Vitest — 13 Suites)
+```bash
+npm run test:unit
+```
 
-**Q: The options page isn't opening.**  
-A: Go to `chrome://extensions`, locate AegisTube, click **Details**, scroll down to **Extension options**, or click the gear icon in the toolbar popup.
+### End-to-End Tests (Playwright)
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+*(On headless Linux environments, run with `xvfb-run --auto-servernum npm run test:e2e`.)*
 
-**Q: Changes to custom rules are not applying.**  
-A: Ensure your rule matches standard domain syntax (e.g., `adservice.google.com` rather than a full URL with `http://`). Refresh any open YouTube tabs after saving.
+### GitHub Actions CI
+`.github/workflows/ci.yml` runs on pushes/PRs to `main`/`master`:
+1. Type-checks, packages all 4 browser targets + CRX3, runs Vitest unit tests, runs Playwright E2E tests under `xvfb-run`, and archives release & unpacked artifacts.
+2. Type-checks and builds `sync-server` (Node/Fastify).
+3. Runs `cargo check` on the Rust/Axum sync server.
+
+---
+
+## Troubleshooting & Notes
+
+- **Chrome Web Store Policy:** Extensions that block YouTube ads are not permitted on the public Chrome Web Store; use unpacked loading or the self-hosted `.crx`/`.zip` releases.
+- **YouTube Updates:** When YouTube modifies DOM selectors or player obfuscations, use **Remote Filter-List Subscriptions** or custom compiler rules to update filtering without waiting for a new build.
+- **Unlabeled SSAI Streams:** Manifest stripping (`HLS`/`DASH`) and binary `emsg` inspection remove marked SSAI ads cleanly. If YouTube stitches ad frames into a single unlabeled binary stream without cues, the extension falls back to player telemetry heuristics (`getAdState`, `video_id`, duration anomaly), muting, and playback acceleration.
